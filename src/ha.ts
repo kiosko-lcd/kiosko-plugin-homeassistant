@@ -37,6 +37,11 @@ export interface Entity {
    * path as a state change: the long-lived token never leaves the source.
    */
   picture?: string;
+  /**
+   * Cameras: when their picture was taken, epoch ms, when the integration
+   * says so. Blink does, in its thumbnail's address (`…thumbnail.jpg?ts=<epoch s>`).
+   */
+  takenAt?: number;
   /** Media players: what is playing. */
   media?: Media;
   /** People and device trackers: their photo (`/local/alex.jpg` or a full URL). */
@@ -179,6 +184,12 @@ export interface RawState {
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
 
+/** When a camera's picture was taken, from Blink's thumbnail address (`ts=` in epoch seconds); undefined when it doesn't say. */
+export function takenAtOf(a: Record<string, unknown>): number | undefined {
+  const m = /[?&]ts=(\d{9,11})(?:&|$)/.exec(str(a.thumbnail) ?? '');
+  return m ? Number(m[1]) * 1000 : undefined;
+}
+
 export function compact(s: RawState): Entity {
   const a = s.attributes ?? {};
   const changed = Date.parse(s.last_changed ?? s.last_updated ?? '');
@@ -205,6 +216,10 @@ export function compact(s: RawState): Entity {
   if (battery !== undefined) e.battery = battery;
   const picture = str(a.entity_picture);
   if (picture && (e.domain === 'camera' || e.domain === 'image' || e.domain === 'media_player')) e.picture = picture;
+  if (e.domain === 'camera') {
+    const taken = takenAtOf(a);
+    if (taken !== undefined) e.takenAt = taken;
+  }
   if (picture && (e.domain === 'person' || e.domain === 'device_tracker')) e.photo = picture;
   if (e.domain === 'media_player') {
     const m: Media = {};

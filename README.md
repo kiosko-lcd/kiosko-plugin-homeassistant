@@ -103,7 +103,8 @@ The picture is read from Home Assistant's camera proxy with the camera's own sho
 | `entity` | string | `""` | Camera. Its id in Home Assistant: camera.something. |
 | `name` | string | `""` | Name. Empty = the name in Home Assistant. |
 | `showName` | boolean | `true` | Show the name |
-| `showAge` | boolean | `true` | Show how old the picture is. Since the picture last changed. A battery camera (Blink) only takes a new one on motion or when asked. |
+| `showAge` | boolean | `true` | Show how old the picture is. Since it was taken, if the camera says (Blink does); otherwise since the picture last changed. A battery camera (Blink) only takes a new one on motion or when asked. |
+| `showTime` | boolean | `false` | Show when it was taken. The clock time, and the date if it is not from today. Blink says when it took the picture; other cameras, when the picture changed. |
 | `motion` | string | `""` | Motion sensor. Empty = binary_sensor.<camera>_motion if there is one (Blink names them so). |
 | `doorbell` | string | `""` | Doorbell. An event entity (event.*) or a binary sensor: for a minute after it rings, a mark on the picture, and the camera takes the tile if allowed. |
 | `fit` | `cover` \| `contain` | `"cover"` | Fit |
