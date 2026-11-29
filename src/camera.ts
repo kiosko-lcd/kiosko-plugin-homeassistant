@@ -25,6 +25,8 @@ export interface CameraData {
   img?: Image;
   /** When the picture last changed (not when it was last read), epoch ms. */
   changedAt?: number;
+  /** When the camera took it, if Home Assistant says (Blink does): better than `changedAt`, which is when Kiosko first saw it. */
+  takenAt?: number;
   /** Sample data: paints a drawn scene instead of a picture. */
   demo?: boolean;
   /** Motion or a ring when it was read: look again sooner. */
@@ -112,7 +114,8 @@ export const camera = defineWidget({
     }),
     name: t.string({ label: { en: 'Name', es: 'Nombre', de: 'Name', 'zh-Hant': '名稱', 'zh-Hans': '名称' }, help: { en: 'Empty = the name in Home Assistant.', es: 'Vacío = el nombre en Home Assistant.', de: 'Leer = der Name in Home Assistant.', 'zh-Hant': '留空 = 使用 Home Assistant 中的名稱。', 'zh-Hans': '留空 = 使用 Home Assistant 中的名称。' } }),
     showName: t.boolean({ default: true, label: { en: 'Show the name', es: 'Mostrar el nombre', de: 'Namen anzeigen', 'zh-Hant': '顯示名稱', 'zh-Hans': '显示名称' } }),
-    showAge: t.boolean({ default: true, label: { en: 'Show how old the picture is', es: 'Mostrar la antigüedad de la imagen', de: 'Alter des Bildes anzeigen', 'zh-Hant': '顯示畫面是多久前的', 'zh-Hans': '显示画面是多久前的' }, help: { en: 'Since the picture last changed. A battery camera (Blink) only takes a new one on motion or when asked.', es: 'Desde que cambió la imagen por última vez. Una cámara de batería (Blink) solo hace otra con movimiento o cuando se le pide.', de: 'Seit sich das Bild zuletzt geändert hat. Eine Akku-Kamera (Blink) macht nur bei Bewegung oder auf Anfrage ein neues.', 'zh-Hant': '自畫面上次變更起算。電池供電的攝影機（Blink）只有偵測到動作或收到要求時才會拍新畫面。', 'zh-Hans': '从画面上次变化起算。电池供电的摄像头（Blink）只在检测到运动或收到请求时才拍新画面。' } }),
+    showAge: t.boolean({ default: true, label: { en: 'Show how old the picture is', es: 'Mostrar la antigüedad de la imagen', de: 'Alter des Bildes anzeigen', 'zh-Hant': '顯示畫面是多久前的', 'zh-Hans': '显示画面是多久前的' }, help: { en: 'Since it was taken, if the camera says (Blink does); otherwise since the picture last changed. A battery camera (Blink) only takes a new one on motion or when asked.', es: 'Desde que se hizo, si la cámara lo dice (Blink sí); si no, desde que cambió la imagen por última vez. Una cámara de batería (Blink) solo hace otra con movimiento o cuando se le pide.', de: 'Seit der Aufnahme, wenn die Kamera sie meldet (Blink tut es); sonst seit sich das Bild zuletzt geändert hat. Eine Akku-Kamera (Blink) macht nur bei Bewegung oder auf Anfrage ein neues.', 'zh-Hant': '若攝影機提供拍攝時間（Blink 會），自拍攝起算；否則自畫面上次變更起算。電池供電的攝影機（Blink）只有偵測到動作或收到要求時才會拍新畫面。', 'zh-Hans': '如果摄像头提供拍摄时间（Blink 会），从拍摄起算；否则从画面上次变化起算。电池供电的摄像头（Blink）只在检测到运动或收到请求时才拍新画面。' } }),
+    showTime: t.boolean({ default: false, label: { en: 'Show when it was taken', es: 'Mostrar la hora de la foto', de: 'Aufnahmezeit anzeigen', 'zh-Hant': '顯示拍攝時間', 'zh-Hans': '显示拍摄时间' }, help: { en: 'The clock time, and the date if it is not from today. Blink says when it took the picture; other cameras, when the picture changed.', es: 'La hora, y la fecha si no es de hoy. Blink dice cuándo hizo la foto; con otras cámaras, cuándo cambió la imagen.', de: 'Die Uhrzeit, und das Datum, wenn es nicht von heute ist. Blink sagt, wann das Bild aufgenommen wurde; bei anderen Kameras, wann es sich geändert hat.', 'zh-Hant': '顯示時間；若不是今天的畫面，也顯示日期。Blink 會提供拍攝時間；其他攝影機則顯示畫面變更的時間。', 'zh-Hans': '显示时间；如果不是今天的画面，还显示日期。Blink 会提供拍摄时间；其他摄像头则显示画面变化的时间。' } }),
     motion: t.string({
       choices: { source: SOURCE, list: 'motion' },
       placeholder: 'binary_sensor.porch_motion',
@@ -149,7 +152,7 @@ export const camera = defineWidget({
     const bytes = await readPicture(d.base, e.picture, signal);
     const now = Date.now();
     const lively = motionOf(d.entities, e.id, options.motion)?.state === 'on' || ringing(options.doorbell ? d.entities[options.doorbell] : undefined, now);
-    return { state: 'ok', img: await canvas.loadImage(Buffer.from(bytes)), changedAt: pictureChangedAt(homeKey(d, options.entity), bytes, now), ...(lively ? { lively } : {}) };
+    return { state: 'ok', img: await canvas.loadImage(Buffer.from(bytes)), changedAt: pictureChangedAt(homeKey(d, options.entity), bytes, now), ...(e.takenAt ? { takenAt: e.takenAt } : {}), ...(lively ? { lively } : {}) };
   },
   redraw: 'minute',
   urgent: ({ options, sources, now }) => {
@@ -196,7 +199,7 @@ export const camera = defineWidget({
     const motion = d && e ? motionOf(d.entities, e.id, options.motion) : undefined;
     overlay(g, ctx, {
       name: options.showName ? options.name || e?.name || options.entity : '',
-      age: options.showAge && data.changedAt ? ctx.fmt.ago(data.changedAt) : '',
+      age: stamp(ctx, data.takenAt ?? data.changedAt, options.showTime, options.showAge),
       motion: motion?.state === 'on',
       ring: !!d && ringing(options.doorbell ? d.entities[options.doorbell] : undefined, ctx.now),
       stale: stale ? (e?.state === 'unavailable' ? tr({ en: 'camera unavailable', es: 'cámara no disponible', de: 'Kamera nicht verfügbar', 'zh-Hant': '攝影機無法使用', 'zh-Hans': '摄像头不可用' }) : tr({ en: 'offline', es: 'sin conexión', de: 'offline', 'zh-Hant': '離線', 'zh-Hans': '离线' })) : '',
@@ -208,6 +211,18 @@ export const camera = defineWidget({
     options: { entity: 'camera.porch' },
   }),
 });
+
+/** When the picture is from: its clock time (with the date when not today), how old it is, or both. */
+export function stamp(ctx: Pick<RenderContext<unknown, unknown>, 'fmt' | 'now' | 'locale'>, at: number | undefined, time: boolean, age: boolean): string {
+  if (!at) return '';
+  const parts: string[] = [];
+  if (time) {
+    const day = new Date(at).toDateString() === new Date(ctx.now).toDateString() ? '' : `${new Intl.DateTimeFormat(ctx.locale, { day: 'numeric', month: 'short' }).format(at)} `;
+    parts.push(day + ctx.fmt.time(at));
+  }
+  if (age) parts.push(ctx.fmt.ago(at));
+  return parts.join(' · ');
+}
 
 /** Why there is no picture yet, and what to do about it. */
 function why(d: HaData | undefined, data: CameraData | undefined, entity: string, tr: RenderContext<unknown, unknown>['t']): [string, string?] {

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import * as kit from '@loksly/lcd-canvas-kit';
 import { createBaseContext, DEFAULT_THEME, DEFAULT_WORKDAY, validate } from '@kiosko/sdk';
-import plugin, { camera, motionOf, pictureChangedAt, placePicture, type CameraData } from './index.ts';
-import { compact, demoHome, httpBase, type HaData } from './ha.ts';
+import plugin, { camera, motionOf, pictureChangedAt, placePicture, stamp, type CameraData } from './index.ts';
+import { compact, demoHome, httpBase, takenAtOf, type HaData } from './ha.ts';
 
 const NOW = Date.parse('2026-11-16T10:00:00');
 const SOURCE = 'homeassistant/states';
@@ -157,4 +157,35 @@ test('every state paints at every size without throwing', async () => {
       assert.doesNotThrow(() => texts({ entity: 'camera.porch', fit: 'contain' }, d, data, size), `${d?.state} ${data?.state} ${size.w}x${size.h}`);
     }
   }
+});
+
+test('Blink says when it took the picture, in its thumbnail address', () => {
+  const thumb = 'https://rest-e011.immedia-semi.com/api/v3/media/accounts/1/networks/2/sedona/3/thumbnail/thumbnail.jpg?ts=1794646979&ext=';
+  assert.equal(takenAtOf({ thumbnail: thumb }), 1794646979_000);
+  assert.equal(compact({ entity_id: 'camera.cat', state: 'idle', attributes: { thumbnail: thumb, entity_picture: '/api/camera_proxy/camera.cat?token=x' } }).takenAt, 1794646979_000);
+  // Other cameras don't say, and nothing else is a camera.
+  assert.equal(takenAtOf({ thumbnail: 'https://x/pic.jpg' }), undefined);
+  assert.equal(takenAtOf({}), undefined);
+  assert.equal(compact({ entity_id: 'sensor.x', state: '1', attributes: { thumbnail: thumb } }).takenAt, undefined);
+});
+
+test('fetch passes on when the camera took the picture', async () => {
+  const d = structuredClone(home());
+  d.entities['camera.porch']!.takenAt = NOW - 20 * 60_000;
+  const r = await fetchWith({ entity: 'camera.porch' }, d, () => new Response(png('#123')));
+  assert.equal(r.data.takenAt, NOW - 20 * 60_000);
+});
+
+test('render: the time of the picture, with its date when not from today; the age from when it was taken', async () => {
+  const d = home();
+  const img = await loadImage(png('#456'));
+  const taken = NOW - 25 * 60_000; // 09:35, seen by Kiosko just now
+  const data: CameraData = { state: 'ok', img, changedAt: NOW, takenAt: taken };
+  assert.deepEqual(texts({ entity: 'camera.porch' }, d, data), ['25 min ago', 'Porch']);
+  assert.deepEqual(texts({ entity: 'camera.porch', showTime: true }, d, data), ['09:35 · 25 min ago', 'Porch']);
+  assert.deepEqual(texts({ entity: 'camera.porch', showTime: true, showAge: false }, d, data), ['09:35', 'Porch']);
+  assert.deepEqual(texts({ entity: 'camera.porch', showTime: true, showAge: false }, home('es'), { ...data, takenAt: Date.parse('2026-11-14T10:02:59') }, undefined, 'es'), ['14 nov 10:02', 'Porche']);
+  // Without a time from the camera, when the picture changed.
+  assert.deepEqual(texts({ entity: 'camera.porch', showTime: true, showAge: false }, d, { state: 'ok', img, changedAt: NOW - 60_000 }), ['09:59', 'Porch']);
+  assert.equal(stamp({ fmt: { time: () => 'x', ago: () => 'y' } as never, now: NOW, locale: 'en' }, undefined, true, true), '');
 });
