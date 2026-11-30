@@ -1,6 +1,6 @@
 # kiosko-plugin-homeassistant
 
-Home Assistant on the panel, live over its WebSocket API: any entity in big with its history, lists of entities, what needs you at home (doors left open, low batteries, leaks, the alarm), your cameras (with the doorbell), the energy flow, what's playing and who is home.
+Home Assistant on the panel, live over its WebSocket API: any entity in big with its history, lists of entities, what needs you at home (doors left open, low batteries, leaks, the alarm), your cameras (with the doorbell), the energy flow, what's playing, who is home, and how many times something happened today (the cat at the litter box), with a warning when it is unusual.
 
 A plugin for [Kiosko](https://github.com/kiosko-lcd/kiosko), the widget mosaic for small USB LCD panels.
 
@@ -158,11 +158,36 @@ Uses: `homeassistant/states`.
 | `showSince` | boolean | `true` | Since when |
 | `homeFirst` | boolean | `false` | Who is home first |
 
+### Visits — `homeassistant/visits`
+
+How many times something happened today, counted from a motion sensor or an event: the cat at the litter box, the front door, the doorbell. When it last did, the average per day and the last days as bars, and a warning when today is clearly more or fewer than usual for this time of day.
+
+![Visits](docs/visits.png)
+
+Uses: `homeassistant/states`.
+
+It counts a binary sensor switching from off to on, or an event entity firing. The source keeps those times for the last two weeks: it reads them from Home Assistant's history when it connects, then follows them live. With no list of its own (`counted`), it counts every motion, occupancy and presence sensor and every event entity, up to `maxCounted`; to count anything else (a door, the fridge), add it to `counted`. Your long-lived token stays in the source, as for everything else.
+
+- **One visit.** Triggers closer together than `gapMs` (10 min by default) are one visit, chained: a cat that stays a while and sets the sensor off every few minutes counts once. Set it to 0 to count every trigger.
+- **The days.** The average and what is usual come from the last `windowDays` whole days (7 by default). A day the history doesn't fully cover (the sensor is new, or Home Assistant had already purged it) is left out, and shown as a dash in the strip. Home Assistant keeps 10 days of history unless told otherwise (`recorder: purge_keep_days`).
+- **The warning.** Once there are 3 whole days, today is unusual when its count *so far* is more than two spreads away from what the last days had *by this same time of day*. The spread is the standard deviation of those counts, never less than one visit. Comparing by the time of day is what makes it fair before the day is over: no visit by 6 am is no news if there usually isn't one by then, but none by 8 pm is. It shows in amber ("More than usual" / "Fewer than usual"), and the strip marks today's usual-by-now with a tick. A change in a cat's litter-box visits is often the first sign it is ill; this is a nudge to look, not a diagnosis.
+
+A camera's motion sensor is only as good as the camera's motion detection. **Blink**, for instance, turns its motion sensor on in Home Assistant only when it has recorded a clip since Home Assistant last polled it (every few minutes), and only while its system is armed with motion detection on; a visit then shows as an "on" lasting one poll. A dedicated motion, vibration or occupancy sensor at the litter box (or a smart litter box) counts more reliably.
+
+| Option | Type | Default | |
+|---|---|---|---|
+| `entity` | string | `""` | Entity. A binary sensor (each time it turns on counts) or an event entity (each event). Motion sensors and events are counted by the source as they are; any other, add it to the source's «Entities counted». |
+| `name` | string | `""` | Name. Empty = the name in Home Assistant. |
+| `windowDays` | number | `7` | Days to compare with (2–14). The average and what is usual come from these last whole days. |
+| `gapMs` | duration (ms) | `600000` | One visit: triggers less than this apart. 0 = every trigger counts. |
+| `warn` | boolean | `true` | Warn when today is unusual (see above). |
+| `showDays` | boolean | `true` | Show the last days as bars |
+
 ## Data sources
 
 ### Home Assistant — `homeassistant/states`
 
-The states of your Home Assistant entities, live over its WebSocket API (a change shows at once), and the last day of the numeric sensors for the history bars. Options are set in Kiosko → Settings → Data sources.
+The states of your Home Assistant entities, live over its WebSocket API (a change shows at once), the last day of the numeric sensors for the history bars, and the last two weeks of motion sensors switching on and events, for the visits. Options are set in Kiosko → Settings → Data sources.
 
 | Option | Type | Default | |
 |---|---|---|---|
@@ -171,6 +196,8 @@ The states of your Home Assistant entities, live over its WebSocket API (a chang
 | `entities` | list | `[]` | Entities to read. Empty = all. Ids or names, with * and !: sensor.*, binary_sensor.*, lock.*, !sensor.*_linkquality. |
 | `history` | list | `[]` | Entities with history. Numeric sensors whose last day is kept for the history bars. Empty = every one with a unit. |
 | `maxHistory` | number | `100` | Most entities with history. Each costs a day of five-minute averages in memory (about 300 numbers). 0 = no history. |
+| `counted` | list | `[]` | Entities counted. Binary sensors and event entities whose last two weeks of switching on (or firing) are kept, for the Visits widget. Empty = motion, occupancy and presence sensors and every event entity. |
+| `maxCounted` | number | `20` | Most entities counted. Their history is read on each connection, two weeks of it. 0 = none. |
 
 ### Several homes
 

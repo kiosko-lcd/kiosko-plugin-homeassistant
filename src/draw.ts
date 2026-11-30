@@ -5,6 +5,7 @@
  * rows.
  */
 import { drawMore, type Box, type Graphics, type ListPlan, type RenderContext } from '@kiosko/sdk';
+import type { HaData } from './ha.ts';
 import type { IconName } from './icons.ts';
 import { drawBattery, drawIcon } from './icons.ts';
 
@@ -315,3 +316,39 @@ export function drawRows(g: Graphics, ctx: Ctx & { box: Box }, plan: ListPlan, r
   });
   drawMore(g, ctx, plan, { indent: tx - box.x });
 }
+
+/* ---------- the connection states every card shares ---------- */
+
+type FrameCtx = Pick<RenderContext<unknown, unknown>, 'theme' | 'kit' | 't' | 'fmt'>;
+
+/**
+ * The connection states every card shares. Returns the box left for the
+ * content (shorter by one line while offline), or null when the card has
+ * already been painted.
+ */
+export function frame(g: Graphics, box: Box, ctx: FrameCtx, data: HaData | undefined): Box | null {
+  if (!data) return null;
+  const tr = ctx.t;
+  if (data.state === 'unconfigured') {
+    drawMessage(g, box, ctx, tr({ en: 'Home Assistant not set up', es: 'Home Assistant sin configurar', de: 'Home Assistant nicht eingerichtet', 'zh-Hant': 'Home Assistant 尚未設定', 'zh-Hans': 'Home Assistant 尚未设置' }), tr({ en: 'Set its address and a token in Settings → Data sources', es: 'Pon su dirección y un token en Ajustes → Fuentes de datos', de: 'Adresse und Token unter Einstellungen → Datenquellen eintragen', 'zh-Hant': '請在「設定 → 資料來源」中填入其網址和權杖', 'zh-Hans': '请在“设置 → 数据源”中填写其网址和令牌' }));
+    return null;
+  }
+  if (data.state === 'connecting') {
+    drawMessage(g, box, ctx, tr({ en: 'Connecting to Home Assistant…', es: 'Conectando con Home Assistant…', de: 'Verbinde mit Home Assistant…', 'zh-Hant': '正在連線 Home Assistant…', 'zh-Hans': '正在连接 Home Assistant…' }));
+    return null;
+  }
+  if (data.state === 'error' && !Object.keys(data.entities).length) {
+    drawMessage(g, box, ctx, tr({ en: 'Home Assistant unreachable', es: 'Home Assistant no responde', de: 'Home Assistant nicht erreichbar', 'zh-Hant': 'Home Assistant 無法連線', 'zh-Hans': 'Home Assistant 无法连接' }), errorHint(data.error, tr));
+    return null;
+  }
+  if (data.state === 'ok') return box;
+  // Offline (or refused) with the last states known: show them, and say so.
+  const { colors, fonts } = ctx.theme;
+  const s = Math.max(10, Math.round(Math.min(18, box.h * 0.12)));
+  const hint = data.since ? `${tr({ en: 'offline since', es: 'sin conexión desde las', de: 'offline seit', 'zh-Hant': '離線始於', 'zh-Hans': '离线始于' })} ${ctx.fmt.time(data.since)}` : tr({ en: 'offline', es: 'sin conexión', de: 'offline', 'zh-Hant': '離線', 'zh-Hans': '离线' });
+  ctx.kit.drawTracked(g, ctx.kit.truncate(g, hint, box.w, { size: s, family: fonts.sans }), box.x + box.w, box.y + box.h - s * 0.25, { size: s, family: fonts.sans, color: colors.warn, align: 'right' });
+  return { ...box, h: box.h - s * 1.4 };
+}
+
+/** States that come in, as opposed to a card waiting for its connection. */
+export const live = (d: HaData | undefined): d is HaData => !!d && (d.state === 'ok' || d.state === 'offline' || (d.state === 'error' && Object.keys(d.entities).length > 0));

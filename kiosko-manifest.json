@@ -9,13 +9,13 @@
     "zh-Hant": "Home Assistant",
     "zh-Hans": "Home Assistant"
   },
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": {
-    "en": "Home Assistant on the panel, live over its WebSocket API: any entity in big with its history, lists of entities, what needs you at home (doors left open, low batteries, leaks, the alarm), your cameras (with the doorbell), the energy flow, what's playing and who is home.",
-    "es": "Home Assistant en el panel, en directo por su API WebSocket: cualquier entidad en grande con su histórico, listas de entidades, lo que te necesita en casa (puertas abiertas, baterías bajas, fugas, la alarma), tus cámaras (con el timbre), el flujo de energía, lo que suena y quién está en casa.",
-    "de": "Home Assistant auf dem Panel, live über die WebSocket-API: jede Entität in groß mit Verlauf, Listen von Entitäten, was zu Hause deine Aufmerksamkeit braucht (offene Türen, schwache Batterien, Lecks, die Alarmanlage), deine Kameras (mit Türklingel), der Energiefluss, was gerade läuft und wer zu Hause ist.",
-    "zh-Hant": "在面板上顯示 Home Assistant，透過其 WebSocket API 即時更新：以大字顯示任一實體及其歷史、實體清單、家中需要你處理的事（沒關的門、電量低的電池、漏水、警報）、你的攝影機（含門鈴）、能源流向、正在播放的內容，以及誰在家。",
-    "zh-Hans": "在副屏上显示 Home Assistant，通过其 WebSocket API 实时更新：以大字显示任一实体及其历史、实体列表、家里需要你处理的事（没关的门、电量低的电池、漏水、警报）、你的摄像头（含门铃）、能源流向、正在播放的内容，以及谁在家。"
+    "en": "Home Assistant on the panel, live over its WebSocket API: any entity in big with its history, lists of entities, what needs you at home (doors left open, low batteries, leaks, the alarm), your cameras (with the doorbell), the energy flow, what's playing, who is home, and how many times something happened today (the cat at the litter box), with a warning when it is unusual.",
+    "es": "Home Assistant en el panel, en directo por su API WebSocket: cualquier entidad en grande con su histórico, listas de entidades, lo que te necesita en casa (puertas abiertas, baterías bajas, fugas, la alarma), tus cámaras (con el timbre), el flujo de energía, lo que suena, quién está en casa y cuántas veces ha pasado algo hoy (el gato en el arenero), con un aviso cuando no es lo normal.",
+    "de": "Home Assistant auf dem Panel, live über die WebSocket-API: jede Entität in groß mit Verlauf, Listen von Entitäten, was zu Hause deine Aufmerksamkeit braucht (offene Türen, schwache Batterien, Lecks, die Alarmanlage), deine Kameras (mit Türklingel), der Energiefluss, was gerade läuft, wer zu Hause ist und wie oft heute etwas passiert ist (die Katze am Katzenklo), mit einer Warnung, wenn es ungewöhnlich ist.",
+    "zh-Hant": "在面板上顯示 Home Assistant，透過其 WebSocket API 即時更新：以大字顯示任一實體及其歷史、實體清單、家中需要你處理的事（沒關的門、電量低的電池、漏水、警報）、你的攝影機（含門鈴）、能源流向、正在播放的內容、誰在家，以及今天某件事發生了幾次（貓去貓砂盆），異常時會提出警告。",
+    "zh-Hans": "在副屏上显示 Home Assistant，通过其 WebSocket API 实时更新：以大字显示任一实体及其历史、实体列表、家里需要你处理的事（没关的门、电量低的电池、漏水、警报）、你的摄像头（含门铃）、能源流向、正在播放的内容、谁在家，以及今天某件事发生了几次（猫去猫砂盆），异常时会给出警告。"
   },
   "author": "Loksly <info@kioskolcd.dev> (https://kioskolcd.dev)",
   "license": "MIT",
@@ -30,10 +30,10 @@
   ],
   "languages": [
     "en",
-    "es",
     "de",
-    "zh-Hant",
-    "zh-Hans"
+    "es",
+    "zh-Hans",
+    "zh-Hant"
   ],
   "categories": [
     "info",
@@ -54,7 +54,10 @@
     "tv",
     "spotify",
     "presence",
-    "family"
+    "family",
+    "motion",
+    "pets",
+    "counter"
   ],
   "permissions": {
     "network": [
@@ -974,6 +977,7 @@
           "name": "",
           "showName": true,
           "showAge": true,
+          "showTime": false,
           "motion": "",
           "doorbell": "",
           "fit": "cover",
@@ -1048,7 +1052,7 @@
           },
           "showAge": {
             "title": "Show how old the picture is",
-            "description": "Since the picture last changed. A battery camera (Blink) only takes a new one on motion or when asked.",
+            "description": "Since it was taken, if the camera says (Blink does); otherwise since the picture last changed. A battery camera (Blink) only takes a new one on motion or when asked.",
             "default": true,
             "x-ui": {
               "label": {
@@ -1059,11 +1063,33 @@
                 "zh-Hans": "显示画面是多久前的"
               },
               "help": {
-                "en": "Since the picture last changed. A battery camera (Blink) only takes a new one on motion or when asked.",
-                "es": "Desde que cambió la imagen por última vez. Una cámara de batería (Blink) solo hace otra con movimiento o cuando se le pide.",
-                "de": "Seit sich das Bild zuletzt geändert hat. Eine Akku-Kamera (Blink) macht nur bei Bewegung oder auf Anfrage ein neues.",
-                "zh-Hant": "自畫面上次變更起算。電池供電的攝影機（Blink）只有偵測到動作或收到要求時才會拍新畫面。",
-                "zh-Hans": "从画面上次变化起算。电池供电的摄像头（Blink）只在检测到运动或收到请求时才拍新画面。"
+                "en": "Since it was taken, if the camera says (Blink does); otherwise since the picture last changed. A battery camera (Blink) only takes a new one on motion or when asked.",
+                "es": "Desde que se hizo, si la cámara lo dice (Blink sí); si no, desde que cambió la imagen por última vez. Una cámara de batería (Blink) solo hace otra con movimiento o cuando se le pide.",
+                "de": "Seit der Aufnahme, wenn die Kamera sie meldet (Blink tut es); sonst seit sich das Bild zuletzt geändert hat. Eine Akku-Kamera (Blink) macht nur bei Bewegung oder auf Anfrage ein neues.",
+                "zh-Hant": "若攝影機提供拍攝時間（Blink 會），自拍攝起算；否則自畫面上次變更起算。電池供電的攝影機（Blink）只有偵測到動作或收到要求時才會拍新畫面。",
+                "zh-Hans": "如果摄像头提供拍摄时间（Blink 会），从拍摄起算；否则从画面上次变化起算。电池供电的摄像头（Blink）只在检测到运动或收到请求时才拍新画面。"
+              }
+            },
+            "type": "boolean"
+          },
+          "showTime": {
+            "title": "Show when it was taken",
+            "description": "The clock time, and the date if it is not from today. Blink says when it took the picture; other cameras, when the picture changed.",
+            "default": false,
+            "x-ui": {
+              "label": {
+                "en": "Show when it was taken",
+                "es": "Mostrar la hora de la foto",
+                "de": "Aufnahmezeit anzeigen",
+                "zh-Hant": "顯示拍攝時間",
+                "zh-Hans": "显示拍摄时间"
+              },
+              "help": {
+                "en": "The clock time, and the date if it is not from today. Blink says when it took the picture; other cameras, when the picture changed.",
+                "es": "La hora, y la fecha si no es de hoy. Blink dice cuándo hizo la foto; con otras cámaras, cuándo cambió la imagen.",
+                "de": "Die Uhrzeit, und das Datum, wenn es nicht von heute ist. Blink sagt, wann das Bild aufgenommen wurde; bei anderen Kameras, wann es sich geändert hat.",
+                "zh-Hant": "顯示時間；若不是今天的畫面，也顯示日期。Blink 會提供拍攝時間；其他攝影機則顯示畫面變更的時間。",
+                "zh-Hans": "显示时间；如果不是今天的画面，还显示日期。Blink 会提供拍摄时间；其他摄像头则显示画面变化的时间。"
               }
             },
             "type": "boolean"
@@ -1705,6 +1731,198 @@
       "screenshot": "docs/people.png",
       "animated": false,
       "urgent": false
+    },
+    {
+      "type": "homeassistant/visits",
+      "name": {
+        "en": "Visits",
+        "es": "Visitas",
+        "de": "Besuche",
+        "zh-Hant": "次數",
+        "zh-Hans": "次数"
+      },
+      "description": {
+        "en": "How many times something happened today, counted from a motion sensor or an event: the cat at the litter box, the front door, the doorbell. When it last did, the average per day and the last days as bars, and a warning when today is clearly more or fewer than usual for this time of day.",
+        "es": "Cuántas veces ha pasado algo hoy, contado con un sensor de movimiento o un evento: el gato en el arenero, la puerta de casa, el timbre. Cuándo fue la última, la media por día y los últimos días en barras, y un aviso cuando hoy va claramente por encima o por debajo de lo normal a esta hora.",
+        "de": "Wie oft heute etwas passiert ist, gezählt über einen Bewegungssensor oder ein Ereignis: die Katze am Katzenklo, die Haustür, die Klingel. Wann zuletzt, der Schnitt pro Tag und die letzten Tage als Balken, und eine Warnung, wenn heute deutlich mehr oder weniger ist als üblich um diese Uhrzeit.",
+        "zh-Hant": "今天某件事發生了幾次，由動作感測器或事件計數：貓去貓砂盆、大門、門鈴。顯示上次發生的時間、每天平均和最近幾天的長條，今天明顯比平常此時多或少時會提出警告。",
+        "zh-Hans": "今天某件事发生了几次，由运动传感器或事件计数：猫去猫砂盆、大门、门铃。显示上次发生的时间、每天平均和最近几天的柱状图，今天明显比平常此时多或少时会给出警告。"
+      },
+      "icon": "activity",
+      "category": "info",
+      "tags": [
+        "home assistant",
+        "smart home",
+        "motion",
+        "pets",
+        "counter"
+      ],
+      "size": {
+        "min": {
+          "w": 140,
+          "h": 90
+        },
+        "preferred": {
+          "w": 320,
+          "h": 220
+        }
+      },
+      "chrome": "card",
+      "sources": [
+        "homeassistant/states"
+      ],
+      "options": {
+        "default": {
+          "entity": "",
+          "name": "",
+          "windowDays": 7,
+          "gapMs": 600000,
+          "warn": true,
+          "showDays": true
+        },
+        "x-ui": {},
+        "type": "object",
+        "properties": {
+          "entity": {
+            "title": "Entity",
+            "description": "A binary sensor (each time it turns on counts) or an event entity (each event). Motion sensors and events are counted by the source as they are; any other, add it to the source's «Entities counted».",
+            "default": "",
+            "x-ui": {
+              "label": {
+                "en": "Entity",
+                "es": "Entidad",
+                "de": "Entität",
+                "zh-Hant": "實體",
+                "zh-Hans": "实体"
+              },
+              "help": {
+                "en": "A binary sensor (each time it turns on counts) or an event entity (each event). Motion sensors and events are counted by the source as they are; any other, add it to the source's «Entities counted».",
+                "es": "Un sensor binario (cuenta cada vez que se enciende) o una entidad de evento (cada evento). Los sensores de movimiento y los eventos la fuente los cuenta ya; cualquier otro, añádelo a «Entidades que contar» de la fuente.",
+                "de": "Ein Binärsensor (jedes Einschalten zählt) oder eine Ereignis-Entität (jedes Ereignis). Bewegungssensoren und Ereignisse zählt die Datenquelle von selbst; jeden anderen unter «Gezählte Entitäten» der Datenquelle eintragen.",
+                "zh-Hant": "二元感測器（每次開啟算一次）或事件實體（每個事件）。動作感測器和事件資料來源會自動計數；其他的請加入資料來源的「要計數的實體」。",
+                "zh-Hans": "二元传感器（每次开启算一次）或事件实体（每个事件）。运动传感器和事件数据源会自动计数；其他的请加入数据源的“要计数的实体”。"
+              },
+              "placeholder": "binary_sensor.litter_box_motion",
+              "choices": {
+                "source": "homeassistant/states",
+                "list": "countable"
+              }
+            },
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "description": "Empty = the name in Home Assistant.",
+            "default": "",
+            "x-ui": {
+              "label": {
+                "en": "Name",
+                "es": "Nombre",
+                "de": "Name",
+                "zh-Hant": "名稱",
+                "zh-Hans": "名称"
+              },
+              "help": {
+                "en": "Empty = the name in Home Assistant.",
+                "es": "Vacío = el nombre en Home Assistant.",
+                "de": "Leer = der Name in Home Assistant.",
+                "zh-Hant": "留空 = 使用 Home Assistant 中的名稱。",
+                "zh-Hans": "留空 = 使用 Home Assistant 中的名称。"
+              }
+            },
+            "type": "string"
+          },
+          "windowDays": {
+            "title": "Days to compare with",
+            "description": "The average and what is usual come from these last whole days. Home Assistant keeps 10 days of history unless told otherwise (recorder: purge_keep_days).",
+            "default": 7,
+            "x-ui": {
+              "label": {
+                "en": "Days to compare with",
+                "es": "Días con los que comparar",
+                "de": "Vergleichstage",
+                "zh-Hant": "比較的天數",
+                "zh-Hans": "比较的天数"
+              },
+              "help": {
+                "en": "The average and what is usual come from these last whole days. Home Assistant keeps 10 days of history unless told otherwise (recorder: purge_keep_days).",
+                "es": "La media y lo normal salen de estos últimos días completos. Home Assistant guarda 10 días de histórico salvo que se le diga otra cosa (recorder: purge_keep_days).",
+                "de": "Schnitt und Übliches kommen aus diesen letzten vollen Tagen. Home Assistant speichert 10 Tage Verlauf, sofern nicht anders eingestellt (recorder: purge_keep_days).",
+                "zh-Hant": "平均和平常狀況取自最近這些完整的天數。除非另行設定，Home Assistant 保留 10 天歷史（recorder：purge_keep_days）。",
+                "zh-Hans": "平均和平常情况取自最近这些完整的天数。除非另行设置，Home Assistant 保留 10 天历史（recorder：purge_keep_days）。"
+              },
+              "unit": "d"
+            },
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 14
+          },
+          "gapMs": {
+            "title": "One visit: triggers less than",
+            "description": "Triggers closer together than this are one visit (a cat that stays a while sets the sensor off several times). 0 = every trigger counts.",
+            "default": 600000,
+            "x-ui": {
+              "label": {
+                "en": "One visit: triggers less than",
+                "es": "Una visita: disparos a menos de",
+                "de": "Ein Besuch: Auslösungen unter",
+                "zh-Hant": "同一次：間隔少於",
+                "zh-Hans": "同一次：间隔少于"
+              },
+              "help": {
+                "en": "Triggers closer together than this are one visit (a cat that stays a while sets the sensor off several times). 0 = every trigger counts.",
+                "es": "Los disparos más juntos que esto son una sola visita (un gato que se queda un rato dispara el sensor varias veces). 0 = cuenta cada disparo.",
+                "de": "Auslösungen, die näher beieinander liegen, sind ein Besuch (eine Katze, die eine Weile bleibt, löst den Sensor mehrmals aus). 0 = jede Auslösung zählt.",
+                "zh-Hant": "間隔比這更短的觸發算同一次（貓待一會兒會多次觸發感測器）。0 = 每次觸發都算。",
+                "zh-Hans": "间隔比这更短的触发算同一次（猫待一会儿会多次触发传感器）。0 = 每次触发都算。"
+              },
+              "unit": "ms"
+            },
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 7200000
+          },
+          "warn": {
+            "title": "Warn when today is unusual",
+            "description": "In amber, once there are 3 whole days of history: today so far is more than two spreads (the standard deviation of the last days, at least 1) above or below what they had by this time of day. A change in a cat's litter-box visits is often the first sign it is ill.",
+            "default": true,
+            "x-ui": {
+              "label": {
+                "en": "Warn when today is unusual",
+                "es": "Avisar si hoy es raro",
+                "de": "Warnen, wenn heute ungewöhnlich ist",
+                "zh-Hant": "今天異常時警告",
+                "zh-Hans": "今天异常时警告"
+              },
+              "help": {
+                "en": "In amber, once there are 3 whole days of history: today so far is more than two spreads (the standard deviation of the last days, at least 1) above or below what they had by this time of day. A change in a cat's litter-box visits is often the first sign it is ill.",
+                "es": "En ámbar, cuando hay 3 días completos de histórico: lo que va de hoy está más de dos dispersiones (la desviación típica de los últimos días, al menos 1) por encima o por debajo de lo que llevaban ellos a esta hora. Un cambio en las visitas de un gato al arenero suele ser la primera señal de que está enfermo.",
+                "de": "In Gelb, sobald es 3 volle Tage Verlauf gibt: heute bisher liegt mehr als zwei Streuungen (die Standardabweichung der letzten Tage, mindestens 1) über oder unter dem, was diese bis zu dieser Uhrzeit hatten. Eine Änderung der Katzenklo-Besuche ist oft das erste Zeichen, dass eine Katze krank ist.",
+                "zh-Hant": "以琥珀色顯示，需有 3 天完整歷史：今天到目前為止比最近幾天同一時刻的平均高或低超過兩個離散度（最近幾天的標準差，至少 1）。貓去貓砂盆的次數改變，常是生病的第一個徵兆。",
+                "zh-Hans": "以琥珀色显示，需有 3 天完整历史：今天到目前为止比最近几天同一时刻的平均高或低超过两个离散度（最近几天的标准差，至少 1）。猫去猫砂盆的次数改变，常是生病的第一个征兆。"
+              }
+            },
+            "type": "boolean"
+          },
+          "showDays": {
+            "title": "Show the last days as bars",
+            "default": true,
+            "x-ui": {
+              "label": {
+                "en": "Show the last days as bars",
+                "es": "Mostrar los últimos días en barras",
+                "de": "Letzte Tage als Balken zeigen",
+                "zh-Hant": "以長條顯示最近幾天",
+                "zh-Hans": "以柱状图显示最近几天"
+              }
+            },
+            "type": "boolean"
+          }
+        }
+      },
+      "screenshot": "docs/visits.png",
+      "animated": false,
+      "urgent": false
     }
   ],
   "sources": [
@@ -1718,21 +1936,22 @@
         "zh-Hans": "Home Assistant"
       },
       "description": {
-        "en": "The states of your Home Assistant entities, live over its WebSocket API (a change shows at once), and the last day of the numeric sensors for the history bars.",
-        "es": "Los estados de las entidades de tu Home Assistant, en directo por su API WebSocket (un cambio se ve al momento), y el último día de los sensores numéricos para las barras de histórico.",
-        "de": "Die Zustände deiner Home-Assistant-Entitäten, live über die WebSocket-API (eine Änderung ist sofort zu sehen), und der letzte Tag der numerischen Sensoren für die Verlaufsbalken.",
-        "zh-Hant": "你的 Home Assistant 實體狀態，透過其 WebSocket API 即時取得（變更會立即顯示），以及數值感測器最近一天的資料，供歷史長條使用。",
-        "zh-Hans": "你的 Home Assistant 实体状态，通过其 WebSocket API 实时获取（变化会立即显示），以及数值传感器最近一天的数据，用于历史柱状图。"
+        "en": "The states of your Home Assistant entities, live over its WebSocket API (a change shows at once), the last day of the numeric sensors for the history bars, and the last two weeks of motion sensors switching on and events, for the visits.",
+        "es": "Los estados de las entidades de tu Home Assistant, en directo por su API WebSocket (un cambio se ve al momento), el último día de los sensores numéricos para las barras de histórico, y las dos últimas semanas de encendidos de los sensores de movimiento y de eventos, para las visitas.",
+        "de": "Die Zustände deiner Home-Assistant-Entitäten, live über die WebSocket-API (eine Änderung ist sofort zu sehen), der letzte Tag der numerischen Sensoren für die Verlaufsbalken und die letzten zwei Wochen, in denen Bewegungssensoren auslösten oder Ereignisse kamen, für die Besuche.",
+        "zh-Hant": "你的 Home Assistant 實體狀態，透過其 WebSocket API 即時取得（變更會立即顯示）；數值感測器最近一天的資料，供歷史長條使用；以及動作感測器開啟和事件最近兩週的紀錄，供次數統計使用。",
+        "zh-Hans": "你的 Home Assistant 实体状态，通过其 WebSocket API 实时获取（变化会立即显示）；数值传感器最近一天的数据，用于历史柱状图；以及运动传感器开启和事件最近两周的记录，用于次数统计。"
       },
       "polled": false,
-      "profiles": true,
       "options": {
         "default": {
           "url": "",
           "token": "",
           "entities": [],
           "history": [],
-          "maxHistory": 100
+          "maxHistory": 100,
+          "counted": [],
+          "maxCounted": 20
         },
         "x-ui": {},
         "type": "object",
@@ -1873,15 +2092,68 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000
+          },
+          "counted": {
+            "title": "Entities counted",
+            "description": "Binary sensors and event entities whose last two weeks of switching on (or firing) are kept, for the Visits widget. Empty = motion, occupancy and presence sensors and every event entity.",
+            "default": [],
+            "x-ui": {
+              "label": {
+                "en": "Entities counted",
+                "es": "Entidades que contar",
+                "de": "Gezählte Entitäten",
+                "zh-Hant": "要計數的實體",
+                "zh-Hans": "要计数的实体"
+              },
+              "help": {
+                "en": "Binary sensors and event entities whose last two weeks of switching on (or firing) are kept, for the Visits widget. Empty = motion, occupancy and presence sensors and every event entity.",
+                "es": "Sensores binarios y entidades de evento de los que se guardan las dos últimas semanas de encendidos (o eventos), para el widget Visitas. Vacío = sensores de movimiento, ocupación y presencia y todas las entidades de evento.",
+                "de": "Binärsensoren und Ereignis-Entitäten, deren Einschalten (oder Ereignisse) der letzten zwei Wochen für das Widget Besuche gespeichert wird. Leer = Bewegungs-, Belegungs- und Anwesenheitssensoren und alle Ereignis-Entitäten.",
+                "zh-Hant": "保留最近兩週開啟（或觸發）時間的二元感測器和事件實體，供「次數」小工具使用。留空 = 動作、佔用和在場感測器，以及所有事件實體。",
+                "zh-Hans": "保留最近两周开启（或触发）时间的二元传感器和事件实体，供“次数”小组件使用。留空 = 运动、占用和在场传感器，以及所有事件实体。"
+              },
+              "advanced": true,
+              "widget": "filter"
+            },
+            "type": "array",
+            "items": {
+              "default": "",
+              "x-ui": {
+                "placeholder": "name, group/*, !old-*"
+              },
+              "type": "string"
+            },
+            "x-filter": true
+          },
+          "maxCounted": {
+            "title": "Most entities counted",
+            "description": "Their history is read on each connection, two weeks of it. 0 = none.",
+            "default": 20,
+            "x-ui": {
+              "label": {
+                "en": "Most entities counted",
+                "es": "Máximo de entidades que contar",
+                "de": "Höchstzahl gezählter Entitäten",
+                "zh-Hant": "計數的實體上限",
+                "zh-Hans": "计数的实体上限"
+              },
+              "help": {
+                "en": "Their history is read on each connection, two weeks of it. 0 = none.",
+                "es": "Su histórico se lee en cada conexión, dos semanas. 0 = ninguna.",
+                "de": "Ihr Verlauf wird bei jeder Verbindung gelesen, zwei Wochen davon. 0 = keine.",
+                "zh-Hant": "每次連線都會讀取其兩週的歷史。0 = 不計數。",
+                "zh-Hans": "每次连接都会读取其两周的历史。0 = 不计数。"
+              },
+              "advanced": true
+            },
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200
           }
         }
       }
     }
   ],
   "interludes": [],
-  "templates": [],
-  "support": {
-    "issues": "https://github.com/kiosko-lcd/kiosko-plugin-homeassistant/issues",
-    "docs": "https://github.com/kiosko-lcd/kiosko-plugin-homeassistant#readme"
-  }
+  "templates": []
 }
