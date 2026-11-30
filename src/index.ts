@@ -19,6 +19,7 @@ import { camera } from './camera.ts';
 import { energy } from './energy.ts';
 import { media } from './media.ts';
 import { people } from './people.ts';
+import { visits } from './visits.ts';
 
 export * from './ha.ts';
 export * from './connection.ts';
@@ -29,6 +30,7 @@ export * from './camera.ts';
 export * from './energy.ts';
 export * from './media.ts';
 export * from './people.ts';
+export * from './visits.ts';
 
 const SOURCE = 'homeassistant/states';
 
@@ -36,11 +38,11 @@ export const states = defineSource({
   id: 'states',
   name: { en: 'Home Assistant', es: 'Home Assistant', de: 'Home Assistant', 'zh-Hant': 'Home Assistant', 'zh-Hans': 'Home Assistant' },
   description: {
-    en: 'The states of your Home Assistant entities, live over its WebSocket API (a change shows at once), and the last day of the numeric sensors for the history bars.',
-    es: 'Los estados de las entidades de tu Home Assistant, en directo por su API WebSocket (un cambio se ve al momento), y el último día de los sensores numéricos para las barras de histórico.',
-    de: 'Die Zustände deiner Home-Assistant-Entitäten, live über die WebSocket-API (eine Änderung ist sofort zu sehen), und der letzte Tag der numerischen Sensoren für die Verlaufsbalken.',
-    'zh-Hant': '你的 Home Assistant 實體狀態，透過其 WebSocket API 即時取得（變更會立即顯示），以及數值感測器最近一天的資料，供歷史長條使用。',
-    'zh-Hans': '你的 Home Assistant 实体状态，通过其 WebSocket API 实时获取（变化会立即显示），以及数值传感器最近一天的数据，用于历史柱状图。',
+    en: 'The states of your Home Assistant entities, live over its WebSocket API (a change shows at once), the last day of the numeric sensors for the history bars, and the last two weeks of motion sensors switching on and events, for the visits.',
+    es: 'Los estados de las entidades de tu Home Assistant, en directo por su API WebSocket (un cambio se ve al momento), el último día de los sensores numéricos para las barras de histórico, y las dos últimas semanas de encendidos de los sensores de movimiento y de eventos, para las visitas.',
+    de: 'Die Zustände deiner Home-Assistant-Entitäten, live über die WebSocket-API (eine Änderung ist sofort zu sehen), der letzte Tag der numerischen Sensoren für die Verlaufsbalken und die letzten zwei Wochen, in denen Bewegungssensoren auslösten oder Ereignisse kamen, für die Besuche.',
+    'zh-Hant': '你的 Home Assistant 實體狀態，透過其 WebSocket API 即時取得（變更會立即顯示）；數值感測器最近一天的資料，供歷史長條使用；以及動作感測器開啟和事件最近兩週的紀錄，供次數統計使用。',
+    'zh-Hans': '你的 Home Assistant 实体状态，通过其 WebSocket API 实时获取（变化会立即显示）；数值传感器最近一天的数据，用于历史柱状图；以及运动传感器开启和事件最近两周的记录，用于次数统计。',
   },
   options: t.object({
     url: t.string({
@@ -73,8 +75,18 @@ export const states = defineSource({
       label: { en: 'Most entities with history', es: 'Máximo de entidades con histórico', de: 'Höchstzahl an Entitäten mit Verlauf', 'zh-Hant': '保留歷史的實體上限', 'zh-Hans': '保留历史的实体上限' },
       help: { en: 'Each costs a day of five-minute averages in memory (about 300 numbers). 0 = no history.', es: 'Cada una ocupa un día de medias de cinco minutos en memoria (unos 300 números). 0 = sin histórico.', de: 'Jede belegt einen Tag an Fünf-Minuten-Mittelwerten im Speicher (etwa 300 Zahlen). 0 = kein Verlauf.', 'zh-Hant': '每個實體會在記憶體中佔用一天的五分鐘平均值（約 300 個數字）。0 = 不保留歷史。', 'zh-Hans': '每个实体会在内存中占用一天的五分钟平均值（约 300 个数字）。0 = 不保留历史。' },
     }),
+    counted: t.filter({
+      advanced: true,
+      label: { en: 'Entities counted', es: 'Entidades que contar', de: 'Gezählte Entitäten', 'zh-Hant': '要計數的實體', 'zh-Hans': '要计数的实体' },
+      help: { en: 'Binary sensors and event entities whose last two weeks of switching on (or firing) are kept, for the Visits widget. Empty = motion, occupancy and presence sensors and every event entity.', es: 'Sensores binarios y entidades de evento de los que se guardan las dos últimas semanas de encendidos (o eventos), para el widget Visitas. Vacío = sensores de movimiento, ocupación y presencia y todas las entidades de evento.', de: 'Binärsensoren und Ereignis-Entitäten, deren Einschalten (oder Ereignisse) der letzten zwei Wochen für das Widget Besuche gespeichert wird. Leer = Bewegungs-, Belegungs- und Anwesenheitssensoren und alle Ereignis-Entitäten.', 'zh-Hant': '保留最近兩週開啟（或觸發）時間的二元感測器和事件實體，供「次數」小工具使用。留空 = 動作、佔用和在場感測器，以及所有事件實體。', 'zh-Hans': '保留最近两周开启（或触发）时间的二元传感器和事件实体，供“次数”小组件使用。留空 = 运动、占用和在场传感器，以及所有事件实体。' },
+    }),
+    maxCounted: t.integer({
+      default: 20, min: 0, max: 200, advanced: true,
+      label: { en: 'Most entities counted', es: 'Máximo de entidades que contar', de: 'Höchstzahl gezählter Entitäten', 'zh-Hant': '計數的實體上限', 'zh-Hans': '计数的实体上限' },
+      help: { en: 'Their history is read on each connection, two weeks of it. 0 = none.', es: 'Su histórico se lee en cada conexión, dos semanas. 0 = ninguna.', de: 'Ihr Verlauf wird bei jeder Verbindung gelesen, zwei Wochen davon. 0 = keine.', 'zh-Hant': '每次連線都會讀取其兩週的歷史。0 = 不計數。', 'zh-Hans': '每次连接都会读取其两周的历史。0 = 不计数。' },
+    }),
   }),
-  watch: (ctx, emit) => connect({ url: ctx.options.url, token: ctx.options.token, entities: ctx.options.entities, history: ctx.options.history, maxHistory: ctx.options.maxHistory }, emit, { signal: ctx.signal, log: ctx.log }),
+  watch: (ctx, emit) => connect({ url: ctx.options.url, token: ctx.options.token, entities: ctx.options.entities, history: ctx.options.history, maxHistory: ctx.options.maxHistory, counted: ctx.options.counted, maxCounted: ctx.options.maxCounted }, emit, { signal: ctx.signal, log: ctx.log }),
   demo: ({ now, locale }) => demoHome(now, locale),
   // Several homes (a flat and a village house), each with its address, token and own connection: Kiosko 0.2.12
   // and later; older ones ignore it. Kiosko calls `watch` once per profile, so each gets its own WebSocket.
@@ -113,6 +125,12 @@ export const states = defineSource({
         .filter((e) => e.deviceClass === 'power' || ['W', 'kW', 'MW'].includes(e.unit ?? ''))
         .sort((a, b) => a.name.localeCompare(b.name))
         .map((e) => ({ value: e.id, label: e.name })),
+    // What the Visits widget can count: the ones the source counts first, then any binary sensor or event.
+    countable: (d: HaData) =>
+      Object.values(d?.entities ?? {})
+        .filter((e) => e.domain === 'binary_sensor' || e.domain === 'event')
+        .sort((a, b) => Number(!d.counts?.series[a.id]) - Number(!d.counts?.series[b.id]) || a.domain.localeCompare(b.domain) || a.name.localeCompare(b.name))
+        .map((e) => ({ value: e.id, label: e.name, group: e.domain })),
     motion: (d: HaData) =>
       Object.values(d?.entities ?? {})
         .filter((e) => e.domain === 'binary_sensor' && ['motion', 'occupancy', 'presence'].includes(e.deviceClass ?? ''))
@@ -346,18 +364,18 @@ export const attention = defineWidget({
 export default definePlugin({
   id: 'homeassistant',
   name: { en: 'Home Assistant', es: 'Home Assistant', de: 'Home Assistant', 'zh-Hant': 'Home Assistant', 'zh-Hans': 'Home Assistant' },
-  version: '0.3.2',
+  version: '0.4.0',
   languages: ['en', 'es', 'de', 'zh-Hant', 'zh-Hans'],
   sdk: '^0.2.0',
   permissions: { network: ['user'] },
   description: {
-    en: 'Home Assistant on the panel, live over its WebSocket API: any entity in big with its history, lists of entities, what needs you at home (doors left open, low batteries, leaks, the alarm), your cameras (with the doorbell), the energy flow, what\'s playing and who is home.',
-    es: 'Home Assistant en el panel, en directo por su API WebSocket: cualquier entidad en grande con su histórico, listas de entidades, lo que te necesita en casa (puertas abiertas, baterías bajas, fugas, la alarma), tus cámaras (con el timbre), el flujo de energía, lo que suena y quién está en casa.',
-    de: 'Home Assistant auf dem Panel, live über die WebSocket-API: jede Entität in groß mit Verlauf, Listen von Entitäten, was zu Hause deine Aufmerksamkeit braucht (offene Türen, schwache Batterien, Lecks, die Alarmanlage), deine Kameras (mit Türklingel), der Energiefluss, was gerade läuft und wer zu Hause ist.',
-    'zh-Hant': '在面板上顯示 Home Assistant，透過其 WebSocket API 即時更新：以大字顯示任一實體及其歷史、實體清單、家中需要你處理的事（沒關的門、電量低的電池、漏水、警報）、你的攝影機（含門鈴）、能源流向、正在播放的內容，以及誰在家。',
-    'zh-Hans': '在副屏上显示 Home Assistant，通过其 WebSocket API 实时更新：以大字显示任一实体及其历史、实体列表、家里需要你处理的事（没关的门、电量低的电池、漏水、警报）、你的摄像头（含门铃）、能源流向、正在播放的内容，以及谁在家。',
+    en: 'Home Assistant on the panel, live over its WebSocket API: any entity in big with its history, lists of entities, what needs you at home (doors left open, low batteries, leaks, the alarm), your cameras (with the doorbell), the energy flow, what\'s playing, who is home, and how many times something happened today (the cat at the litter box), with a warning when it is unusual.',
+    es: 'Home Assistant en el panel, en directo por su API WebSocket: cualquier entidad en grande con su histórico, listas de entidades, lo que te necesita en casa (puertas abiertas, baterías bajas, fugas, la alarma), tus cámaras (con el timbre), el flujo de energía, lo que suena, quién está en casa y cuántas veces ha pasado algo hoy (el gato en el arenero), con un aviso cuando no es lo normal.',
+    de: 'Home Assistant auf dem Panel, live über die WebSocket-API: jede Entität in groß mit Verlauf, Listen von Entitäten, was zu Hause deine Aufmerksamkeit braucht (offene Türen, schwache Batterien, Lecks, die Alarmanlage), deine Kameras (mit Türklingel), der Energiefluss, was gerade läuft, wer zu Hause ist und wie oft heute etwas passiert ist (die Katze am Katzenklo), mit einer Warnung, wenn es ungewöhnlich ist.',
+    'zh-Hant': '在面板上顯示 Home Assistant，透過其 WebSocket API 即時更新：以大字顯示任一實體及其歷史、實體清單、家中需要你處理的事（沒關的門、電量低的電池、漏水、警報）、你的攝影機（含門鈴）、能源流向、正在播放的內容、誰在家，以及今天某件事發生了幾次（貓去貓砂盆），異常時會提出警告。',
+    'zh-Hans': '在副屏上显示 Home Assistant，通过其 WebSocket API 实时更新：以大字显示任一实体及其历史、实体列表、家里需要你处理的事（没关的门、电量低的电池、漏水、警报）、你的摄像头（含门铃）、能源流向、正在播放的内容、谁在家，以及今天某件事发生了几次（猫去猫砂盆），异常时会给出警告。',
   },
   icon: 'house',
-  widgets: [entity, entities, attention, camera, energy, media, people],
+  widgets: [entity, entities, attention, camera, energy, media, people, visits],
   sources: [states],
 });

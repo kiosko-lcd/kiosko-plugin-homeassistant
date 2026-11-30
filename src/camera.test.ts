@@ -49,7 +49,7 @@ const png = (color: string) => {
 };
 
 test('the plugin has a camera widget, after the other three', () => {
-  assert.deepEqual(plugin.widgets!.map((w) => w.id), ['entity', 'entities', 'attention', 'camera', 'energy', 'media', 'people']);
+  assert.deepEqual(plugin.widgets!.map((w) => w.id), ['entity', 'entities', 'attention', 'camera', 'energy', 'media', 'people', 'visits']);
 });
 
 test('compact keeps the picture of cameras and image entities, and nothing else', () => {

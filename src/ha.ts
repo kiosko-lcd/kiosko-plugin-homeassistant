@@ -6,6 +6,7 @@
  * Home Assistant.
  */
 import { localize, matchFilter, filterPatterns, type Filter, type Localized } from '@kiosko/sdk';
+import type { CountsData } from './visits.ts';
 
 /** One entity, reduced to what the widgets paint. */
 export interface Entity {
@@ -167,6 +168,8 @@ export interface HaData {
   entities: Record<string, Entity>;
   /** Numeric history, plain (read it with `historyHas` and `historyValues`). */
   history?: HistoryData;
+  /** When the counted binary sensors switched on and the event entities fired, over the last days (see visits.ts). */
+  counts?: CountsData;
 }
 
 /** Nothing to show from Home Assistant: not set up, still connecting, or unreachable with no states known. */

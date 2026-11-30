@@ -13,6 +13,7 @@
  */
 import { compact, energyStats, energyToday, History, httpBase, type EnergyStats, type EnergyToday, parseHistory, wantsHistory, websocketUrl, type Entity, type HaData, type RawState } from './ha.ts';
 import { matchFilter, type Filter } from '@kiosko/sdk';
+import { countable, Counter } from './visits.ts';
 
 /** What the connection needs of a WebSocket: the browser API, which Node ≥ 22 has built in. */
 export interface WsLike {
@@ -33,6 +34,10 @@ export interface ConnectionOptions {
   history: Filter;
   /** Most entities with a history. */
   maxHistory: number;
+  /** Binary sensors and event entities whose switching on is counted (empty = motion sensors and events). */
+  counted?: Filter;
+  /** Most entities counted. Default 20; 0 = none. */
+  maxCounted?: number;
 }
 
 export interface Timers {
@@ -74,6 +79,8 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
   const timers = deps.timers ?? realTimers;
   const log = deps.log ?? (() => {});
   const history = new History();
+  const counter = new Counter();
+  const maxCounted = o.maxCounted ?? 20;
   const entities = new Map<string, Entity>();
   let status: HaData['state'] = 'connecting';
   let error: string | undefined;
@@ -89,7 +96,7 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
   let ws: WsLike | null = null;
   let attempt = 0;
   let nextId = 1;
-  let ids = { states: 0, subscribe: 0, history: 0, ping: 0, prefs: 0, energy: 0 };
+  let ids = { states: 0, subscribe: 0, history: 0, counts: 0, ping: 0, prefs: 0, energy: 0 };
   let stats: EnergyStats | null = null;
   let energy: EnergyToday | undefined;
   let energyTimer: unknown = null;
@@ -107,6 +114,7 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
     ...(energy ? { energy } : {}),
     entities: Object.fromEntries(entities),
     history: history.data(),
+    ...(counter.size ? { counts: counter.data() } : {}),
   });
   const flush = () => {
     flushTimer = null;
@@ -153,7 +161,11 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
   const put = (e: Entity) => {
     entities.set(e.id, e);
     if (!history.has(e.id) && history.size < o.maxHistory && wantsHistory(e) && matchFilter([e.id, e.name], o.history)) history.track(e.id);
+    if (!counter.has(e.id) && counter.size < maxCounted && countable(e, o.counted)) counter.track(e, timers.now());
   };
+  /** The last request of the counts' history: since when, and for which entities. */
+  let countsStart = 0;
+  let countsAsked: string[] = [];
 
   const onStates = (rows: RawState[]) => {
     entities.clear();
@@ -177,6 +189,29 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
         significant_changes_only: false,
       }, 'history');
     }
+    // The counted entities, over a longer span: a request of their own.
+    for (const id of counter.ids) if (!entities.has(id)) counter.forget(id);
+    const counted = counter.ids;
+    countsAsked = counted;
+    if (counted.length) {
+      countsStart = timers.now() - counter.spanMs;
+      request({
+        type: 'history/history_during_period',
+        start_time: new Date(countsStart).toISOString(),
+        entity_ids: counted,
+        minimal_response: true,
+        no_attributes: true,
+        significant_changes_only: false,
+      }, 'counts');
+    }
+  };
+
+  const onCounts = (result: Record<string, unknown> | undefined) => {
+    const now = timers.now();
+    for (const id of countsAsked) {
+      // No rows at all: nothing changed in the span (Home Assistant sends the state at its start), or it is too new.
+      counter.fill(id, result?.[id] ?? [], countsStart, entities.get(id), now);
+    }
   };
 
   const onHistory = (result: Record<string, unknown>) => {
@@ -198,6 +233,7 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
     if (!data.new_state) {
       entities.delete(id);
       history.forget(id);
+      counter.forget(id);
       return;
     }
     const e = compact(data.new_state);
@@ -207,6 +243,10 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
     if (history.has(id)) {
       const n = Number(e.state);
       if (Number.isFinite(n) && e.state.trim() !== '') history.add(id, Date.parse(data.new_state.last_updated ?? '') || timers.now(), n, timers.now());
+    }
+    if (counter.has(id) && counter.observe(id, e.state, e.changedAt || timers.now(), timers.now())) {
+      changed();
+      return;
     }
     // Attribute-only changes the widgets don't paint aren't worth a frame. A
     // camera's picture is: its token changes every few minutes, and the old one
@@ -274,6 +314,13 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
             onHistory(m.result);
             changed();
           } else log(`no history: ${m.error?.message ?? 'refused'}`);
+        } else if (m.id === ids.counts) {
+          if (m.success) onCounts(m.result);
+          else {
+            log(`no history to count: ${m.error?.message ?? 'refused'}`);
+            for (const id of countsAsked) counter.failed(id);
+          }
+          changed();
         } else if (m.id === ids.prefs) {
           // Not set up (an error), or set up with nothing to read: no energy, and no noise in the log.
           stats = m.success ? energyStats(m.result) : null;
@@ -347,7 +394,7 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
     retryTimer = null;
     if (stopped) return;
     awaitingPong = false;
-    ids = { states: 0, subscribe: 0, history: 0, ping: 0, prefs: 0, energy: 0 };
+    ids = { states: 0, subscribe: 0, history: 0, counts: 0, ping: 0, prefs: 0, energy: 0 };
     nextId = 1;
     let w: WsLike;
     try {
