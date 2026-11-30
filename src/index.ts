@@ -6,10 +6,10 @@
  * It has profiles (Kiosko 0.2.12 on): several homes, each with its own
  * connection, and each tile picks one.
  */
-import { defineSource, definePlugin, defineWidget, drawEmpty, listLayout, listOptions, t, type Box, type Graphics, type RenderContext } from '@kiosko/sdk';
+import { defineSource, definePlugin, defineWidget, drawEmpty, listLayout, listOptions, t, type RenderContext } from '@kiosko/sdk';
 import { connect } from './connection.ts';
 import { renderEntity, stateColor, thresholdLevel } from './card.ts';
-import { drawMessage, drawRows, errorHint, type Row } from './draw.ts';
+import { drawMessage, drawRows, frame, live, type Row } from './draw.ts';
 import {
   demoHome, formatNumber, haDown, isTemperature, levelOf, notices, numericState, pick, stateText,
   type Entity, type HaData, type Level, type LevelOptions,
@@ -123,40 +123,6 @@ export const states = defineSource({
 
 const dataOf = (sources: Record<string, unknown>) => sources[SOURCE] as HaData | undefined;
 const demo = ({ now, locale }: { now: number; locale: string }) => ({ sources: { [SOURCE]: demoHome(now, locale) } });
-
-type Ctx = Pick<RenderContext<unknown, unknown>, 'theme' | 'kit' | 't' | 'fmt'>;
-
-/**
- * The connection states every card shares. Returns the box left for the
- * content (shorter by one line while offline), or null when the card has
- * already been painted.
- */
-function frame(g: Graphics, box: Box, ctx: Ctx, data: HaData | undefined): Box | null {
-  if (!data) return null;
-  const tr = ctx.t;
-  if (data.state === 'unconfigured') {
-    drawMessage(g, box, ctx, tr({ en: 'Home Assistant not set up', es: 'Home Assistant sin configurar', de: 'Home Assistant nicht eingerichtet', 'zh-Hant': 'Home Assistant 尚未設定', 'zh-Hans': 'Home Assistant 尚未设置' }), tr({ en: 'Set its address and a token in Settings → Data sources', es: 'Pon su dirección y un token en Ajustes → Fuentes de datos', de: 'Adresse und Token unter Einstellungen → Datenquellen eintragen', 'zh-Hant': '請在「設定 → 資料來源」中填入其網址和權杖', 'zh-Hans': '请在“设置 → 数据源”中填写其网址和令牌' }));
-    return null;
-  }
-  if (data.state === 'connecting') {
-    drawMessage(g, box, ctx, tr({ en: 'Connecting to Home Assistant…', es: 'Conectando con Home Assistant…', de: 'Verbinde mit Home Assistant…', 'zh-Hant': '正在連線 Home Assistant…', 'zh-Hans': '正在连接 Home Assistant…' }));
-    return null;
-  }
-  if (data.state === 'error' && !Object.keys(data.entities).length) {
-    drawMessage(g, box, ctx, tr({ en: 'Home Assistant unreachable', es: 'Home Assistant no responde', de: 'Home Assistant nicht erreichbar', 'zh-Hant': 'Home Assistant 無法連線', 'zh-Hans': 'Home Assistant 无法连接' }), errorHint(data.error, tr));
-    return null;
-  }
-  if (data.state === 'ok') return box;
-  // Offline (or refused) with the last states known: show them, and say so.
-  const { colors, fonts } = ctx.theme;
-  const s = Math.max(10, Math.round(Math.min(18, box.h * 0.12)));
-  const hint = data.since ? `${tr({ en: 'offline since', es: 'sin conexión desde las', de: 'offline seit', 'zh-Hant': '離線始於', 'zh-Hans': '离线始于' })} ${ctx.fmt.time(data.since)}` : tr({ en: 'offline', es: 'sin conexión', de: 'offline', 'zh-Hant': '離線', 'zh-Hans': '离线' });
-  ctx.kit.drawTracked(g, ctx.kit.truncate(g, hint, box.w, { size: s, family: fonts.sans }), box.x + box.w, box.y + box.h - s * 0.25, { size: s, family: fonts.sans, color: colors.warn, align: 'right' });
-  return { ...box, h: box.h - s * 1.4 };
-}
-
-/** States that come in, as opposed to a card waiting for its connection. */
-const live = (d: HaData | undefined): d is HaData => !!d && (d.state === 'ok' || d.state === 'offline' || (d.state === 'error' && Object.keys(d.entities).length > 0));
 
 const batteryFields = () => ({
   batteryWarn: t.integer({ default: 20, min: 0, max: 100, unit: '%', advanced: true, label: { en: 'Battery warning at', es: 'Batería en aviso desde', de: 'Batteriewarnung ab', 'zh-Hant': '電池警告門檻', 'zh-Hans': '电池警告阈值' } }),
