@@ -4,7 +4,7 @@ import { createCanvas, loadImage } from '@napi-rs/canvas';
 import * as kit from '@loksly/lcd-canvas-kit';
 import { createBaseContext, DEFAULT_THEME, DEFAULT_WORKDAY, validate } from '@kiosko/sdk';
 import { renderWidget } from '@kiosko/sdk/testing';
-import { connect, type Timers, type WsLike } from './connection.ts';
+import { connect, LATE_MS, READ_RETRY_MS, type Timers, type WsLike } from './connection.ts';
 import { countable, COUNT_SPAN_MS, Counter, demoCounts, parseCounts, visits, visitStarts, visitStats, wantsCount, type CountsData } from './visits.ts';
 import { demoHome, type Entity, type HaData, type RawState } from './ha.ts';
 import { states } from './index.ts';
@@ -325,6 +325,102 @@ test('the source reads two weeks of the counted entities, then counts live', asy
   c.advance(1_000);
   assert.deepEqual(out.at(-1)!.counts!.series[ID]!.at, [NOW - 2 * H, NOW + MIN]);
   stop();
+});
+
+/**
+ * A Home Assistant that is still starting, as right after the machine boots:
+ * its states come without the litter box (its integration loads later) and
+ * the history is refused («Unknown command») until `historyUp`.
+ */
+function starting() {
+  const sent: Record<string, any>[] = [];
+  const logs: string[] = [];
+  let push: (m: unknown) => void = () => {};
+  const raw: RawState = { entity_id: ID, state: 'off', attributes: { friendly_name: 'Litter box', device_class: 'motion' }, last_changed: new Date(NOW - H).toISOString() };
+  const ha = { historyUp: false };
+  const factory = (): WsLike => {
+    const listeners: Record<string, ((ev?: any) => void)[]> = {};
+    push = (m) => listeners.message?.forEach((fn) => fn({ data: JSON.stringify(m) }));
+    queueMicrotask(() => push({ type: 'auth_required' }));
+    return {
+      send(data) {
+        const m = JSON.parse(data);
+        sent.push(m);
+        if (m.type === 'auth') push({ type: 'auth_ok' });
+        else if (m.type === 'get_states') push({ id: m.id, type: 'result', success: true, result: [] });
+        else if (m.type === 'history/history_during_period') {
+          if (!ha.historyUp) push({ id: m.id, type: 'result', success: false, error: { code: 'unknown_command', message: 'Unknown command.' } });
+          else push({ id: m.id, type: 'result', success: true, result: { [ID]: [{ s: 'off', lu: (NOW - COUNT_SPAN_MS) / 1000 }, { s: 'on', lu: (NOW - 2 * H) / 1000 }, { s: 'off', lu: (NOW - H) / 1000 }] } });
+        } else if (m.type === 'ping') push({ id: m.id, type: 'pong' });
+        else push({ id: m.id, type: 'result', success: m.type !== 'energy/get_prefs', result: null });
+      },
+      close() {},
+      addEventListener(type: string, fn: (ev?: any) => void) {
+        (listeners[type] ??= []).push(fn);
+      },
+    };
+  };
+  const out: HaData[] = [];
+  const c = clock(NOW);
+  const stop = connect({ url: 'http://ha.local:8123', token: 'good', entities: [], history: [], maxHistory: 100 }, (d) => out.push(d), { ws: factory, timers: c, log: (m) => logs.push(m) });
+  /** The litter box's integration has loaded: its state arrives as a change. */
+  const appear = () => {
+    const sub = sent.find((m) => m.type === 'subscribe_events')!;
+    push({ id: sub.id, type: 'event', event: { data: { entity_id: ID, new_state: raw } } });
+  };
+  const asks = () => sent.filter((m) => m.type === 'history/history_during_period' && m.entity_ids.includes(ID));
+  const series = () => out.at(-1)!.counts?.series[ID];
+  return { ha, c, stop, appear, asks, series, logs };
+}
+
+test('an entity that appears after the states has its history read too (Home Assistant still starting)', async () => {
+  const s = starting();
+  s.ha.historyUp = true;
+  await new Promise((r) => setImmediate(r));
+  assert.equal(s.asks().length, 0);
+  s.appear();
+  s.c.advance(1_000);
+  assert.equal(s.series()!.ready, false, 'reading its history');
+  s.c.advance(LATE_MS);
+  assert.equal(s.asks().length, 1);
+  // Read LATE_MS after it appeared, over the counted span.
+  assert.equal(s.asks()[0]!.start_time, new Date(NOW + LATE_MS - COUNT_SPAN_MS).toISOString());
+  s.c.advance(1_000);
+  assert.deepEqual(s.series(), { since: NOW + LATE_MS - COUNT_SPAN_MS, at: [NOW - 2 * H], ready: true });
+  s.stop();
+});
+
+test('a refused read of the history is tried again; given up, it counts from when it appeared', async () => {
+  const s = starting();
+  await new Promise((r) => setImmediate(r));
+  s.appear();
+  s.c.advance(LATE_MS + 1_000);
+  assert.equal(s.asks().length, 1);
+  assert.equal(s.series()!.ready, false, 'still reading while it will be tried again');
+  assert.match(s.logs.at(-1)!, /no history to count: Unknown command\.; trying again in 10 s/);
+  // The history comes up before the second try.
+  s.ha.historyUp = true;
+  s.c.advance(READ_RETRY_MS[0]!);
+  assert.equal(s.asks().length, 2);
+  s.c.advance(1_000);
+  assert.deepEqual(s.series(), { since: Date.parse(s.asks()[1]!.start_time), at: [NOW - 2 * H], ready: true });
+  s.stop();
+
+  // One that never comes up: every pause, then count from when it appeared.
+  const t = starting();
+  await new Promise((r) => setImmediate(r));
+  t.appear();
+  t.c.advance(LATE_MS + 1_000);
+  for (const ms of READ_RETRY_MS) {
+    assert.equal(t.series()!.ready, false);
+    t.c.advance(ms);
+  }
+  t.c.advance(1_000);
+  assert.equal(t.asks().length, READ_RETRY_MS.length + 1);
+  assert.equal(t.series()!.ready, true);
+  assert.equal(t.series()!.since, NOW);
+  assert.doesNotMatch(t.logs.at(-1)!, /trying again/);
+  t.stop();
 });
 
 test('with maxCounted 0 the source counts nothing and emits no counts', async () => {
