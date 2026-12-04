@@ -9,7 +9,7 @@
     "zh-Hant": "Home Assistant",
     "zh-Hans": "Home Assistant"
   },
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": {
     "en": "Home Assistant on the panel, live over its WebSocket API: any entity in big with its history, lists of entities, what needs you at home (doors left open, low batteries, leaks, the alarm), your cameras (with the doorbell), the energy flow, what's playing, who is home, and how many times something happened today (the cat at the litter box), with a warning when it is unusual.",
     "es": "Home Assistant en el panel, en directo por su API WebSocket: cualquier entidad en grande con su histórico, listas de entidades, lo que te necesita en casa (puertas abiertas, baterías bajas, fugas, la alarma), tus cámaras (con el timbre), el flujo de energía, lo que suena, quién está en casa y cuántas veces ha pasado algo hoy (el gato en el arenero), con un aviso cuando no es lo normal.",
@@ -30,10 +30,10 @@
   ],
   "languages": [
     "en",
-    "de",
     "es",
-    "zh-Hans",
-    "zh-Hant"
+    "de",
+    "zh-Hant",
+    "zh-Hans"
   ],
   "categories": [
     "info",
@@ -1943,6 +1943,7 @@
         "zh-Hans": "你的 Home Assistant 实体状态，通过其 WebSocket API 实时获取（变化会立即显示）；数值传感器最近一天的数据，用于历史柱状图；以及运动传感器开启和事件最近两周的记录，用于次数统计。"
       },
       "polled": false,
+      "profiles": true,
       "options": {
         "default": {
           "url": "",
@@ -2155,5 +2156,9 @@
     }
   ],
   "interludes": [],
-  "templates": []
+  "templates": [],
+  "support": {
+    "issues": "https://github.com/kiosko-lcd/kiosko-plugin-homeassistant/issues",
+    "docs": "https://github.com/kiosko-lcd/kiosko-plugin-homeassistant#readme"
+  }
 }

@@ -2,8 +2,13 @@
  * The live connection to Home Assistant, over its WebSocket API:
  *
  *   auth → get_states (everything, once) → subscribe_events state_changed
- *        → history/history_during_period (the last day of the numeric sensors)
+ *        → history/history_during_period (the last day of the numeric sensors,
+ *          and the counted entities' last two weeks)
  *
+ * An entity that appears after the states came (an integration that loads
+ * late, as right after Home Assistant starts, or one reloaded) has its
+ * history read when it appears, and a read that fails (a Home Assistant
+ * still starting answers «Unknown command») is tried again a few times.
  * After that every change arrives as it happens (a door opening shows at
  * once, with no polling), and a ping every 30 s notices a dead connection.
  * When it drops, the last states stay on the panel, marked offline, and it
@@ -40,6 +45,16 @@ export interface ConnectionOptions {
   maxCounted?: number;
 }
 
+/** A read of the history: the numeric sensors' last day, or the counted entities' span. */
+interface Read {
+  kind: 'history' | 'counts';
+  /** Since when it was asked for, epoch ms. */
+  start: number;
+  ids: string[];
+  /** How many times it failed before (see READ_RETRY_MS). */
+  attempt: number;
+}
+
 export interface Timers {
   setTimeout: (fn: () => void, ms: number) => unknown;
   clearTimeout: (h: unknown) => void;
@@ -69,6 +84,10 @@ export const RETRY_MS = [2_000, 5_000, 10_000, 30_000, 60_000];
 export const AUTH_RETRY_MS = 5 * 60_000;
 /** How often today's energy is read again from the statistics (they are kept every 5 minutes). */
 export const ENERGY_MS = 5 * 60_000;
+/** The history of entities that appear after the states is read this long after the first of them, all together. */
+export const LATE_MS = 2_000;
+/** A failed read of the history is tried again after these pauses; then the counted entities count from when they appeared. */
+export const READ_RETRY_MS = [10_000, 30_000, 60_000, 120_000, 300_000];
 
 /**
  * Connects and keeps connected until `signal` aborts (or the returned
@@ -96,7 +115,15 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
   let ws: WsLike | null = null;
   let attempt = 0;
   let nextId = 1;
-  let ids = { states: 0, subscribe: 0, history: 0, counts: 0, ping: 0, prefs: 0, energy: 0 };
+  let ids = { states: 0, subscribe: 0, ping: 0, prefs: 0, energy: 0 };
+  /** The reads of the history being answered, by request id. */
+  const reads = new Map<number, Read>();
+  /** Entities followed since the states came, whose history is still to be read. */
+  const late = { history: new Set<string>(), counts: new Set<string>() };
+  let lateTimer: unknown = null;
+  const readTimers = new Set<unknown>();
+  /** Whether this connection's states have come (what is followed after that is late). */
+  let statesIn = false;
   let stats: EnergyStats | null = null;
   let energy: EnergyToday | undefined;
   let energyTimer: unknown = null;
@@ -160,12 +187,59 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
 
   const put = (e: Entity) => {
     entities.set(e.id, e);
-    if (!history.has(e.id) && history.size < o.maxHistory && wantsHistory(e) && matchFilter([e.id, e.name], o.history)) history.track(e.id);
-    if (!counter.has(e.id) && counter.size < maxCounted && countable(e, o.counted)) counter.track(e, timers.now());
+    if (!history.has(e.id) && history.size < o.maxHistory && wantsHistory(e) && matchFilter([e.id, e.name], o.history)) {
+      history.track(e.id);
+      if (statesIn) later('history', e.id);
+    }
+    if (!counter.has(e.id) && counter.size < maxCounted && countable(e, o.counted)) {
+      counter.track(e, timers.now());
+      if (statesIn) later('counts', e.id);
+    }
   };
-  /** The last request of the counts' history: since when, and for which entities. */
-  let countsStart = 0;
-  let countsAsked: string[] = [];
+
+  /** Asks for the history of `ids`: the numeric sensors' last day, or the counted entities' longer span. */
+  const read = (kind: Read['kind'], ids: string[], attempt = 0) => {
+    if (!ids.length || !ws) return;
+    const start = timers.now() - (kind === 'counts' ? counter.spanMs : history.spanMs);
+    const id = nextId++;
+    reads.set(id, { kind, start, ids, attempt });
+    send({ id, type: 'history/history_during_period', start_time: new Date(start).toISOString(), entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false });
+  };
+  /** `id` began to be followed after the states: its history is read with the others that appear about then. */
+  const later = (kind: Read['kind'], id: string) => {
+    late[kind].add(id);
+    lateTimer ??= timers.setTimeout(readLate, LATE_MS);
+  };
+  const readLate = () => {
+    lateTimer = null;
+    for (const kind of ['history', 'counts'] as const) {
+      const followed = kind === 'counts' ? counter : history;
+      const ids = [...late[kind]].filter((id) => followed.has(id));
+      late[kind].clear();
+      read(kind, ids);
+    }
+  };
+  /** A read was refused: try again later, on this same connection (a new one reads everything again). */
+  const readFailed = (r: Read, why: string) => {
+    const ms = READ_RETRY_MS[r.attempt];
+    log(`no history${r.kind === 'counts' ? ' to count' : ''}: ${why}${ms !== undefined ? `; trying again in ${Math.round(ms / 1000)} s` : ''}`);
+    if (ms === undefined) {
+      // Given up: count from when each began to be followed.
+      if (r.kind === 'counts') {
+        for (const id of r.ids) counter.failed(id);
+        changed();
+      }
+      return;
+    }
+    const w = ws;
+    const h = timers.setTimeout(() => {
+      readTimers.delete(h);
+      if (ws !== w) return;
+      const followed = r.kind === 'counts' ? counter : history;
+      read(r.kind, r.ids.filter((id) => followed.has(id)), r.attempt + 1);
+    }, ms);
+    readTimers.add(h);
+  };
 
   const onStates = (rows: RawState[]) => {
     entities.clear();
@@ -178,39 +252,21 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
       const n = Number(e.state);
       if (Number.isFinite(n)) history.add(e.id, e.changedAt, n, timers.now());
     }
-    const tracked = [...entities.keys()].filter((id) => history.has(id));
-    if (tracked.length) {
-      request({
-        type: 'history/history_during_period',
-        start_time: new Date(timers.now() - history.spanMs).toISOString(),
-        entity_ids: tracked,
-        minimal_response: true,
-        no_attributes: true,
-        significant_changes_only: false,
-      }, 'history');
-    }
+    read('history', [...entities.keys()].filter((id) => history.has(id)));
     // The counted entities, over a longer span: a request of their own.
     for (const id of counter.ids) if (!entities.has(id)) counter.forget(id);
-    const counted = counter.ids;
-    countsAsked = counted;
-    if (counted.length) {
-      countsStart = timers.now() - counter.spanMs;
-      request({
-        type: 'history/history_during_period',
-        start_time: new Date(countsStart).toISOString(),
-        entity_ids: counted,
-        minimal_response: true,
-        no_attributes: true,
-        significant_changes_only: false,
-      }, 'counts');
-    }
+    read('counts', counter.ids);
+    // Everything followed so far has just been asked for; what appears from now on is late.
+    late.history.clear();
+    late.counts.clear();
+    statesIn = true;
   };
 
-  const onCounts = (result: Record<string, unknown> | undefined) => {
+  const onCounts = (r: Read, result: Record<string, unknown> | undefined) => {
     const now = timers.now();
-    for (const id of countsAsked) {
+    for (const id of r.ids) {
       // No rows at all: nothing changed in the span (Home Assistant sends the state at its start), or it is too new.
-      counter.fill(id, result?.[id] ?? [], countsStart, entities.get(id), now);
+      counter.fill(id, result?.[id] ?? [], r.start, entities.get(id), now);
     }
   };
 
@@ -309,17 +365,12 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
           error = undefined;
           since = undefined;
           changed(true);
-        } else if (m.id === ids.history) {
-          if (m.success) {
-            onHistory(m.result);
-            changed();
-          } else log(`no history: ${m.error?.message ?? 'refused'}`);
-        } else if (m.id === ids.counts) {
-          if (m.success) onCounts(m.result);
-          else {
-            log(`no history to count: ${m.error?.message ?? 'refused'}`);
-            for (const id of countsAsked) counter.failed(id);
-          }
+        } else if (reads.has(m.id)) {
+          const r = reads.get(m.id)!;
+          reads.delete(m.id);
+          if (!m.success) return readFailed(r, m.error?.message ?? 'refused');
+          if (r.kind === 'counts') onCounts(r, m.result);
+          else onHistory(m.result);
           changed();
         } else if (m.id === ids.prefs) {
           // Not set up (an error), or set up with nothing to read: no energy, and no noise in the log.
@@ -359,7 +410,10 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
     if (pingTimer) timers.clearTimeout(pingTimer);
     if (retryTimer) timers.clearTimeout(retryTimer);
     if (energyTimer) timers.clearTimeout(energyTimer);
-    pingTimer = retryTimer = energyTimer = null;
+    if (lateTimer) timers.clearTimeout(lateTimer);
+    for (const h of readTimers) timers.clearTimeout(h);
+    readTimers.clear();
+    pingTimer = retryTimer = energyTimer = lateTimer = null;
   };
 
   /** Closes the socket (if any) and tries again in `ms`. */
@@ -394,7 +448,11 @@ export function connect(o: ConnectionOptions, emit: (d: HaData) => void, deps: {
     retryTimer = null;
     if (stopped) return;
     awaitingPong = false;
-    ids = { states: 0, subscribe: 0, history: 0, counts: 0, ping: 0, prefs: 0, energy: 0 };
+    ids = { states: 0, subscribe: 0, ping: 0, prefs: 0, energy: 0 };
+    reads.clear();
+    late.history.clear();
+    late.counts.clear();
+    statesIn = false;
     nextId = 1;
     let w: WsLike;
     try {
