@@ -11,9 +11,9 @@ const SOURCE = 'homeassistant/states';
 const home = (locale = 'en') => demoHome(NOW, locale);
 
 /** Renders a widget and returns every text it drew, in order. */
-function texts(w: WidgetDefinition<any, any>, options: Record<string, unknown>, d: HaData | undefined, size = { w: 480, h: 260 }, locale = 'en'): string[] {
+function texts(w: WidgetDefinition<any, any>, options: Record<string, unknown>, d: HaData | undefined, size = { w: 480, h: 260 }, locale = 'en', sizes?: number[]): string[] {
   const out: string[] = [];
-  const spy = { ...kit, drawTracked: (...a: Parameters<typeof kit.drawTracked>) => (out.push(a[1]), kit.drawTracked(...a)) };
+  const spy = { ...kit, drawTracked: (...a: Parameters<typeof kit.drawTracked>) => (out.push(a[1]), sizes?.push(a[4].size), kit.drawTracked(...a)) };
   const canvas = createCanvas(size.w, size.h);
   const theme = DEFAULT_THEME;
   w.render(canvas.getContext('2d'), {
@@ -141,4 +141,24 @@ test('entity and entities: empty without Home Assistant or with nothing to show,
   }
   assert.equal(state(entity, 'empty', {}, d), true, 'no entity chosen');
   assert.equal(state(entity, 'empty', { entity: 'sensor.nope' }, d), true, 'entity not found');
+});
+
+test('attention: two things fill the tile, big, each title whole', () => {
+  const sizes: number[] = [];
+  const spy = (w: number, h: number, locale: string) => {
+    sizes.length = 0;
+    return texts(attention, {}, home(locale), { w, h }, locale, sizes);
+  };
+  for (const locale of ['en', 'es', 'de', 'zh-Hant', 'zh-Hans']) {
+    for (const [w, h, least] of [[1890, 415, 60], [464, 190, 28], [450, 430, 28]] as const) {
+      const out = spy(w, h, locale);
+      assert.ok(!out.some((t) => t.includes('…')), `${w}×${h} ${locale}: ${out.join(' | ')}`);
+      assert.ok(Math.max(...sizes) >= least, `${w}×${h} ${locale}: ${sizes.join(' ')}`);
+    }
+  }
+});
+
+test('entities: side by side on a wide bar, each once', () => {
+  const out = texts(entities, {}, home(), { w: 1890, h: 415 });
+  for (const e of Object.values(home().entities)) assert.equal(out.filter((t) => t === e.name).length, Object.values(home().entities).filter((x) => x.name === e.name).length, e.name);
 });

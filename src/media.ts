@@ -127,40 +127,13 @@ function paintPlayer(g: Graphics, ctx: RenderContext<{ showCover: boolean; showP
   const { colors, fonts } = theme;
   const m = e.media ?? {};
   const paused = e.state !== 'playing';
-  // The cover: a square as tall as the tile.
-  const side = options.showCover ? Math.min(box.h, box.w * 0.42) : 0;
-  if (side) {
-    const r = Math.max(4, side * 0.06);
-    g.save();
-    g.beginPath();
-    g.roundRect(box.x, box.y + (box.h - side) / 2, side, side, r);
-    g.clip();
-    const cy = box.y + (box.h - side) / 2;
-    if (data?.cover) {
-      const img = data.cover;
-      const s = Math.max(side / img.width, side / img.height);
-      g.drawImage(img, box.x + (side - img.width * s) / 2, cy + (side - img.height * s) / 2, img.width * s, img.height * s);
-    } else if (data?.demo) drawDemoCover(g, box.x, cy, side, colors.accent);
-    else {
-      g.fillStyle = colors.surfaceEdge;
-      g.fillRect(box.x, cy, side, side);
-      drawIcon(g, 'music', box.x + side * 0.3, cy + side * 0.3, side * 0.4, colors.inkDim);
-    }
-    if (paused) {
-      g.fillStyle = 'rgba(0,0,0,0.45)';
-      g.fillRect(box.x, cy, side, side);
-      const p = side * 0.12;
-      g.fillStyle = '#fff';
-      g.fillRect(box.x + side / 2 - p * 1.1, cy + side / 2 - p * 1.4, p * 0.75, p * 2.8);
-      g.fillRect(box.x + side / 2 + p * 0.35, cy + side / 2 - p * 1.4, p * 0.75, p * 2.8);
-    }
-    g.restore();
-  }
-  // The words, beside it.
-  const x = box.x + side + (side ? Math.max(10, box.w * 0.035) : 0);
-  const w = box.x + box.w - x;
+  // The cover: a square as tall as the tile, beside the words; above them in a tile about as tall as wide, or taller.
+  const stacked = options.showCover && box.h > box.w * 0.85;
+  const side = stacked ? Math.min(box.w, box.h * 0.6) : options.showCover ? Math.min(box.h, box.w * 0.42) : 0;
   const showBar = options.showProgress && !!m.duration;
-  const ts = Math.max(13, Math.min(34, box.h * 0.2, w * 0.09));
+  const x = stacked || !side ? box.x : box.x + side + Math.max(10, box.w * 0.035);
+  const w = box.x + box.w - x;
+  const ts = Math.max(13, stacked ? Math.min(w * 0.085, box.h * 0.085) : Math.min(Math.max(34, box.h * 0.13), box.h * 0.2, w * 0.09));
   const ss = Math.round(ts * 0.68);
   const title = m.title || e.name;
   const lines: { text: string; o: { size: number; family: string; color: string } }[] = [
@@ -170,7 +143,36 @@ function paintPlayer(g: Graphics, ctx: RenderContext<{ showCover: boolean; showP
   ].filter((l) => l.text);
   const barH = showBar ? ss * 1.9 : 0;
   const textH = lines.reduce((a, l) => a + l.o.size * 1.25, 0);
-  let y = box.y + Math.max(0, (box.h - textH - barH) / 2);
+  const cx = stacked ? box.x + (box.w - side) / 2 : box.x;
+  const cy = box.y + (box.h - side - (stacked ? textH + barH + ts * 0.6 : 0)) / 2;
+  if (side) {
+    const r = Math.max(4, side * 0.06);
+    g.save();
+    g.beginPath();
+    g.roundRect(cx, cy, side, side, r);
+    g.clip();
+    if (data?.cover) {
+      const img = data.cover;
+      const s = Math.max(side / img.width, side / img.height);
+      g.drawImage(img, cx + (side - img.width * s) / 2, cy + (side - img.height * s) / 2, img.width * s, img.height * s);
+    } else if (data?.demo) drawDemoCover(g, cx, cy, side, colors.accent);
+    else {
+      g.fillStyle = colors.surfaceEdge;
+      g.fillRect(cx, cy, side, side);
+      drawIcon(g, 'music', cx + side * 0.3, cy + side * 0.3, side * 0.4, colors.inkDim);
+    }
+    if (paused) {
+      g.fillStyle = 'rgba(0,0,0,0.45)';
+      g.fillRect(cx, cy, side, side);
+      const p = side * 0.12;
+      g.fillStyle = '#fff';
+      g.fillRect(cx + side / 2 - p * 1.1, cy + side / 2 - p * 1.4, p * 0.75, p * 2.8);
+      g.fillRect(cx + side / 2 + p * 0.35, cy + side / 2 - p * 1.4, p * 0.75, p * 2.8);
+    }
+    g.restore();
+  }
+  // The words.
+  let y = stacked ? cy + side + ts * 0.6 : box.y + Math.max(0, (box.h - textH - barH) / 2);
   for (const l of lines) {
     y += l.o.size * 1.05;
     kit.drawTracked(g, kit.truncate(g, l.text, w, l.o), x, y, l.o);

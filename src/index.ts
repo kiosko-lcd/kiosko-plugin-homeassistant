@@ -247,12 +247,20 @@ export const entities = defineWidget({
     if (!box || !data) return;
     const list = listed(data, options);
     if (!list.length) return drawEmpty(g, { ...ctx, box }, tr({ en: 'No entities match', es: 'Ninguna entidad coincide', de: 'Keine passenden Entitäten', 'zh-Hant': '沒有符合的實體', 'zh-Hans': '没有匹配的实体' }));
-    const plan = listLayout(box, list.length, options, {
-      sizes: { 'one-line': { min: 22, max: Math.max(22, Math.min(40, box.w / 11)) }, detailed: { min: 42, max: Math.max(42, Math.min(66, box.w / 6)) } },
-      auto: (b, n) => (b.h / Math.max(1, n) >= 52 && b.h >= b.w * 0.6 ? 'detailed' : 'one-line'),
-      minRows: 3,
-    });
-    drawRows(g, { ...ctx, box }, plan, list.map(({ e, level }) => entityRow(e, level, ctx, options.decimals)));
+    // On a wide bar, side by side: rows across all of it leave each value far from its name.
+    const cols = options.rows ? 1 : Math.max(1, Math.min(Math.ceil(list.length / 3), Math.floor(box.w / 400), Math.round(box.w / (box.h * 1.6))));
+    const per = Math.ceil(list.length / cols);
+    const gutter = cols > 1 ? box.h * 0.12 : 0;
+    const w = (box.w - gutter * (cols - 1)) / cols;
+    for (let k = 0; k < cols; k++) {
+      const part = list.slice(k * per, (k + 1) * per);
+      const plan = listLayout({ ...box, x: box.x + k * (w + gutter), w }, part.length, options, {
+        sizes: { 'one-line': { min: 22, max: Math.max(22, Math.min(40, w / 11)) }, detailed: { min: 42, max: Math.max(42, Math.min(cols > 1 ? 100 : 66, w / 6)) } },
+        auto: (b, n) => ((cols > 1 ? b.h / per >= 60 : b.h / Math.max(1, n) >= 52 && b.h >= b.w * 0.6) ? 'detailed' : 'one-line'),
+        minRows: Math.max(3, cols > 1 ? per : 0),
+      });
+      drawRows(g, { ...ctx, box: { ...box, x: box.x + k * (w + gutter), w } }, plan, part.map(({ e, level }) => entityRow(e, level, ctx, options.decimals)));
+    }
   },
   demo: ({ now, locale }) => ({ ...demo({ now, locale }), options: { entities: ['sensor.*_temperature', 'binary_sensor.*door*', 'lock.*', 'light.*'] } }),
 });
@@ -336,10 +344,15 @@ export const attention = defineWidget({
     if (!box || !data) return;
     const list = notices(data.entities, options, now);
     if (!list.length) return drawEmpty(g, { ...ctx, box }, tr({ en: 'All well at home', es: 'Todo en orden en casa', de: 'Zuhause alles in Ordnung', 'zh-Hant': '家中一切正常', 'zh-Hans': '家里一切正常' }));
-    const plan = listLayout(box, list.length, options, {
-      sizes: { 'one-line': { min: 24, max: Math.max(24, Math.min(40, box.w / 11)) }, detailed: { min: 44, max: Math.max(44, Math.min(64, box.w / 6)) } },
-      auto: (b, n) => (b.h / Math.max(1, n) >= 50 ? 'detailed' : 'one-line'),
-      minRows: 3,
+    // What needs you fills the tile: one or two in its middle, short of a tower.
+    const n = options.rows || list.length;
+    const max = Math.max(64, box.w * 0.3);
+    const h = options.layout === 'one-line' ? box.h : Math.min(box.h, n * max);
+    const y = box.y + (n <= 2 ? (box.h - h) / 2 : 0);
+    const plan = listLayout({ ...box, y, h }, list.length, options, {
+      sizes: { 'one-line': { min: 24, max: Math.max(24, Math.min(40, box.w / 11)) }, detailed: { min: 44, max } },
+      auto: (b, k) => (b.h / Math.max(1, k) >= 50 ? 'detailed' : 'one-line'),
+      minRows: options.layout === 'one-line' ? 3 : 1,
     });
     const { colors } = theme;
     drawRows(g, { ...ctx, box }, plan, list.map((n): Row => {
@@ -364,7 +377,7 @@ export const attention = defineWidget({
 export default definePlugin({
   id: 'homeassistant',
   name: { en: 'Home Assistant', es: 'Home Assistant', de: 'Home Assistant', 'zh-Hant': 'Home Assistant', 'zh-Hans': 'Home Assistant' },
-  version: '0.4.1',
+  version: '0.4.2',
   languages: ['en', 'es', 'de', 'zh-Hant', 'zh-Hans'],
   sdk: '^0.2.0',
   permissions: { network: ['user'] },

@@ -103,16 +103,20 @@ function paintPeople(g: Graphics, ctx: RenderContext<{ showSince: boolean }, unk
   const { box, theme, kit, fmt, options, t: tr } = ctx;
   const { colors, fonts } = theme;
   const n = list.length;
-  // One row of faces, as big as fits: by width (n of them) and by height (face + two lines).
   const gap = Math.max(8, box.w * 0.03);
-  const cell = (box.w - gap * (n - 1)) / n;
-  const face = Math.max(18, Math.min(cell * 0.78, (box.h) / 1.75));
-  const ns = Math.max(10, Math.min(20, face * 0.26, cell * 0.14));
-  const totalW = n * Math.min(cell, face * 2.2) + gap * (n - 1);
-  let x = box.x + (box.w - totalW) / 2;
+  // Faces as big as fit, by width and by height (face + two lines): in one row, or in more if that makes them clearly bigger.
+  const faceIn = (cols: number) => Math.min(((box.w - gap * (cols - 1)) / cols) * 0.78, box.h / Math.ceil(n / cols) / 1.75);
+  let cols = n;
+  for (let k = n - 1; k > 0; k--) if (faceIn(k) > faceIn(cols) * 1.2) cols = k;
+  const cell = (box.w - gap * (cols - 1)) / cols;
+  const rowH = box.h / Math.ceil(n / cols);
+  const face = Math.max(18, faceIn(cols));
+  const ns = Math.max(10, Math.min(Math.max(20, face * 0.18), face * 0.26, cell * 0.14));
   const w = Math.min(cell, face * 2.2);
-  const top = box.y + Math.max(0, (box.h - face - ns * 2.6) / 2);
-  for (const e of list) {
+  for (const [i, e] of list.entries()) {
+    const inRow = Math.min(cols, n - Math.floor(i / cols) * cols);
+    const x = box.x + (box.w - inRow * w - gap * (inRow - 1)) / 2 + (i % cols) * (w + gap);
+    const top = box.y + Math.floor(i / cols) * rowH + Math.max(0, (rowH - face - ns * 2.6) / 2);
     const cx = x + w / 2, cy = top + face / 2;
     const home = e.state === 'home';
     const ring = home ? colors.ok : e.state === 'not_home' || e.state === 'unknown' || e.state === 'unavailable' ? colors.inkFaint : colors.info;
@@ -145,6 +149,5 @@ function paintPeople(g: Graphics, ctx: RenderContext<{ showSince: boolean }, unk
     const where = whereText(e, tr) + (options.showSince && e.changedAt ? ` · ${fmt.ago(e.changedAt, { suffix: false })}` : '');
     const wo = { size: Math.round(ns * 0.8), family: fonts.sans, color: home ? colors.ok : colors.inkDim, align: 'center' as const };
     kit.drawTracked(g, kit.truncate(g, where, w, wo), cx, top + face + ns * 2.35, wo);
-    x += w + gap;
   }
 }

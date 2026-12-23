@@ -262,8 +262,17 @@ export function drawRows(g: Graphics, ctx: Ctx & { box: Box }, plan: ListPlan, r
   const shown = rows.slice(0, plan.shown);
   const { rowH } = plan;
   const detailed = plan.layout === 'detailed';
-  const iconD = detailed ? rowH * 0.74 : rowH * (o.badges ? 0.82 : 0.6);
-  const tx = box.x + iconD + rowH * (detailed ? 0.3 : 0.32);
+  const iconD = detailed ? Math.min(rowH * 0.74, box.w * 0.17) : rowH * (o.badges ? 0.82 : 0.6);
+  const tx = box.x + iconD + (detailed ? Math.min(rowH * 0.3, box.w * 0.06) : rowH * 0.32);
+  // Detailed: every title at one size, down to six tenths before one is cut. The age goes
+  // beside the titles if they leave it room, else beside the values.
+  const titleW = Math.max(1, ...shown.map((r) => kit.measureTracked(g, r.title, { size: 100, family: fonts.sans }))) / 100;
+  const metaW = o.metaRight ? Math.max(0, ...shown.map((r) => (r.meta ? kit.measureTracked(g, r.meta.replace(/^ · /, ''), { size: 100, family: fonts.sans }) : 0))) / 100 : 0;
+  const room = box.x + box.w - tx;
+  const full = rowH * 0.34;
+  const beside = titleW * full + (metaW + 1) * rowH * 0.27 <= room;
+  const ts = Math.round(Math.max(full * 0.6, Math.min(full, (room / titleW) * 0.98)));
+  const ms = Math.round(Math.min(rowH * 0.27, ts * 0.85));
   shown.forEach((r, i) => {
     const top = plan.rows[i]!.y;
     if (r.highlight) {
@@ -281,7 +290,6 @@ export function drawRows(g: Graphics, ctx: Ctx & { box: Box }, plan: ListPlan, r
       g.fillRect(tx, top, box.x + box.w - tx, 1);
     }
     if (detailed) {
-      const ts = Math.round(rowH * 0.34), ms = Math.round(rowH * 0.27);
       const y1 = cy - rowH * 0.06, y2 = cy + rowH * 0.3;
       const t1 = { size: ts, family: fonts.sans, color: r.strong ? colors.ink : colors.inkDim };
       kit.drawTracked(g, kit.truncate(g, r.title, box.x + box.w - tx, t1), tx, y1, t1);
@@ -293,7 +301,7 @@ export function drawRows(g: Graphics, ctx: Ctx & { box: Box }, plan: ListPlan, r
         x += kit.drawTracked(g, kit.truncate(g, r.meta, Math.max(0, box.x + box.w - x), mo), x, y2, mo);
       } else if (r.meta) {
         const mo = { size: ms, family: fonts.sans, color: colors.inkDim, align: 'right' as const };
-        kit.drawTracked(g, r.meta.replace(/^ · /, ''), box.x + box.w, y1, mo);
+        kit.drawTracked(g, r.meta.replace(/^ · /, ''), box.x + box.w, beside ? y1 : y2, mo);
       }
       return;
     }
